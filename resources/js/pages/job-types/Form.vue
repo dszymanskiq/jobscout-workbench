@@ -13,6 +13,8 @@ const advanced = ref<HTMLDetailsElement | null>(null);
 const form = useForm<JobTypeForm>({
     name: props.jobType?.name ?? '',
     criteria: props.jobType?.criteria ?? '',
+    requirements: props.jobType?.requirements ?? '',
+    preferences: props.jobType?.preferences ?? '',
     inclusion_examples: props.jobType?.inclusion_examples ?? '',
     exclusions: [...(props.jobType?.exclusions ?? [])],
     location_rules: props.jobType?.location_rules ?? '',
@@ -78,17 +80,38 @@ function submit() {
                             >
                             <span v-if="form.errors.name" id="job-type-name-error" class="field-error">{{ form.errors.name }}</span>
                         </div>
-                        <div class="field">
-                            <label for="criteria">What should we look for?</label>
-                            <span id="criteria-hint" class="field-hint">Use “must” for requirements and “prefer” for nice-to-haves. All requirements apply together (AND). Use “or” for alternatives.</span>
-                            <textarea
-                                id="criteria" v-model="form.criteria" rows="4" maxlength="25000"
-                                :placeholder="'Must build APIs.\nMust use Laravel or Symfony.\nPrefer experience with MySQL.'"
-                                :aria-invalid="Boolean(form.errors.criteria)"
-                                :aria-describedby="form.errors.criteria ? 'criteria-hint criteria-error' : 'criteria-hint'"
-                            />
-                            <span v-if="form.errors.criteria" id="criteria-error" class="field-error">{{ form.errors.criteria }}</span>
-                        </div>
+                        <fieldset class="search-criteria">
+                            <legend>What should we look for?</legend>
+                            <div class="field">
+                                <label for="requirements">Must have</label>
+                                <span id="requirements-hint" class="field-hint">Enter one requirement per line. A job must meet each line. Put alternatives together, such as “Laravel or Symfony.”</span>
+                                <textarea
+                                    id="requirements" v-model="form.requirements" rows="2" maxlength="10000"
+                                    :placeholder="'Build APIs\nLaravel or Symfony'" :aria-invalid="Boolean(form.errors.requirements)"
+                                    :aria-describedby="form.errors.requirements ? 'requirements-hint requirements-error' : 'requirements-hint'"
+                                />
+                                <span v-if="form.errors.requirements" id="requirements-error" class="field-error">{{ form.errors.requirements }}</span>
+                            </div>
+                            <div class="field">
+                                <label for="preferences">Nice to have</label>
+                                <span id="preferences-hint" class="field-hint">Enter one optional preference per line. Matching these makes a job a better fit.</span>
+                                <textarea
+                                    id="preferences" v-model="form.preferences" rows="2" maxlength="10000"
+                                    :placeholder="'MySQL\nExperience with Docker'" :aria-invalid="Boolean(form.errors.preferences)"
+                                    :aria-describedby="form.errors.preferences ? 'preferences-hint preferences-error' : 'preferences-hint'"
+                                />
+                                <span v-if="form.errors.preferences" id="preferences-error" class="field-error">{{ form.errors.preferences }}</span>
+                            </div>
+                            <div v-if="jobType?.criteria" class="field">
+                                <label for="criteria">Search notes</label>
+                                <textarea
+                                    id="criteria" v-model="form.criteria" rows="3" maxlength="25000"
+                                    :aria-invalid="Boolean(form.errors.criteria)"
+                                    :aria-describedby="form.errors.criteria ? 'criteria-error' : undefined"
+                                />
+                                <span v-if="form.errors.criteria" id="criteria-error" class="field-error">{{ form.errors.criteria }}</span>
+                            </div>
+                        </fieldset>
                         <div class="field-grid">
                             <div v-for="field in profileFields" :key="field.key" class="field">
                                 <label :for="field.key">{{ field.label }}</label>
@@ -241,6 +264,20 @@ h2 {
 .profile-fields, .field-grid {
     display: grid;
     gap: 1rem;
+}
+
+.search-criteria {
+    display: grid;
+    gap: 1rem;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.search-criteria legend {
+    margin-bottom: 0.6rem;
+    padding: 0;
 }
 
 .field-grid {
