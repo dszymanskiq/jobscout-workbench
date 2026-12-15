@@ -1,0 +1,40 @@
+# JobScout Workbench
+
+A Laravel workspace for job discovery, application tracking, and tailored cover letters. The starter uses Laravel 13, Inertia 3, Vue 3, TypeScript, and Vite. Sail provides PHP 8.4 and a MySQL 8.4 service with a persistent Docker volume.
+
+## Run locally with Sail
+
+Start Docker Desktop or a Docker engine with Compose, then run these commands from the project directory. Use PHP 8.4 and Composer for the initial dependency install.
+
+```sh
+cp .env.example .env
+composer install
+./vendor/bin/sail up -d --wait
+./vendor/bin/sail artisan key:generate
+./vendor/bin/sail artisan migrate
+./vendor/bin/sail npm ci
+./vendor/bin/sail npm run dev
+```
+
+On macOS or Linux, you can run the initial Composer install with Docker instead of installing PHP locally. Run this in place of `composer install`.
+
+```sh
+docker run --rm --user "$(id -u):$(id -g)" \
+  --env COMPOSER_HOME=/tmp/composer \
+  --volume "$PWD:/var/www/html" --workdir /var/www/html \
+  laravelsail/php84-composer:latest composer install --no-interaction
+```
+
+Open [JobScout Workbench](http://localhost:8087). Leave Vite running while you edit the frontend for hot reload. To serve compiled assets instead, stop Vite and run `./vendor/bin/sail npm run build`.
+
+Laravel reaches MySQL at `mysql:3306` over the Compose network. MySQL uses a named volume and has no published host port. To change the local app port, update both `APP_PORT` and `APP_URL` in `.env`. Set `VITE_PORT` there if another project is already using 5173. Start or recreate the app container after changing either port.
+
+## Checks
+
+```sh
+./vendor/bin/sail test
+./vendor/bin/sail npm run typecheck
+./vendor/bin/sail npm run build
+```
+
+The Sail database initializes a separate `testing` schema. Run `./vendor/bin/sail down` when you finish to stop the stack and keep the MySQL volume.
