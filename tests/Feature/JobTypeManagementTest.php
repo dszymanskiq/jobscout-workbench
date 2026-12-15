@@ -33,7 +33,10 @@ class JobTypeManagementTest extends TestCase
             'name' => 'Automation',
             'criteria' => 'Build business workflows.',
             'inclusion_examples' => 'Integration specialist',
-            'exclusion_examples' => 'Manual data entry',
+            'exclusions' => [
+                ['type' => 'custom', 'text' => 'Manual data entry'],
+                ['type' => 'onsite_days', 'max_days' => 3],
+            ],
             'location_rules' => 'Remote from Poland',
             'verification_notes' => 'Check the employer listing.',
             'sources' => [
@@ -50,7 +53,10 @@ class JobTypeManagementTest extends TestCase
             ->component('job-types/Form')
             ->where('jobType.criteria', 'Build business workflows.')
             ->where('jobType.inclusion_examples', 'Integration specialist')
-            ->where('jobType.exclusion_examples', 'Manual data entry')
+            ->where('jobType.exclusions', [
+                ['type' => 'custom', 'text' => 'Manual data entry'],
+                ['type' => 'onsite_days', 'max_days' => 3],
+            ])
             ->where('jobType.location_rules', 'Remote from Poland')
             ->where('jobType.verification_notes', 'Check the employer listing.')
             ->has('jobType.sources', 2));
@@ -58,6 +64,7 @@ class JobTypeManagementTest extends TestCase
         $this->put(route('job-types.update', $type), [
             'name' => 'Workflow automation',
             'allow_other_websites' => true,
+            'exclusions' => [['type' => 'onsite_days', 'max_days' => 3, 'text' => 'Unused description']],
             'sources' => [
                 ['id' => $first->id, 'name' => 'Renamed board', 'url' => 'https://example.test/careers', 'enabled' => false],
             ],
@@ -67,16 +74,19 @@ class JobTypeManagementTest extends TestCase
         $this->assertSame('Workflow automation', $type->name);
         $this->assertTrue($type->allow_other_websites);
         $this->assertSame('Build business workflows.', $type->criteria);
+        $this->assertSame([['type' => 'onsite_days', 'max_days' => 3]], $type->exclusions);
         $this->assertSame($first->id, $type->sources()->sole()->id);
         $this->assertSame('Renamed board', $first->refresh()->name);
         $this->assertFalse($first->enabled);
 
         $this->put(route('job-types.update', $type), [
             'name' => $type->name,
+            'exclusions' => [],
             'sources' => [],
         ])->assertRedirectToRoute('job-types.index');
 
         $this->assertDatabaseCount('job_sources', 0);
+        $this->assertSame([], $type->refresh()->exclusions);
     }
 
     public function test_a_name_is_enough_to_create_a_job_type(): void
@@ -91,6 +101,23 @@ class JobTypeManagementTest extends TestCase
         $this->assertNull($type->criteria);
         $this->assertFalse($type->allow_other_websites);
         $this->assertSame(0, $type->sources()->count());
+    }
+
+    public function test_exclusions_require_a_description_or_a_valid_weekly_on_site_limit(): void
+    {
+        $this->actingAs(User::factory()->create());
+
+        $this->from(route('job-types.create'))->post(route('job-types.store'), [
+            'name' => 'Engineering',
+            'exclusions' => [
+                ['type' => 'custom', 'text' => ''],
+                ['type' => 'onsite_days', 'max_days' => 8],
+                ['type' => 'onsite_days', 'max_days' => '3'],
+                ['type' => 'unknown'],
+            ],
+        ])->assertSessionHasErrors(['exclusions.0.text', 'exclusions.1.max_days', 'exclusions.2.max_days', 'exclusions.3.type']);
+
+        $this->assertDatabaseCount('job_types', 0);
     }
 
     public function test_source_updates_cannot_modify_another_types_sources(): void

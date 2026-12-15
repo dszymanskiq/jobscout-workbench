@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
-    'name', 'criteria', 'inclusion_examples', 'exclusion_examples', 'location_rules',
+    'name', 'criteria', 'inclusion_examples', 'exclusions', 'location_rules',
     'verification_notes', 'allow_other_websites',
     'sort_order', 'archived_at',
 ])]
@@ -18,6 +18,7 @@ class JobType extends Model
     protected function casts(): array
     {
         return [
+            'exclusions' => 'array',
             'allow_other_websites' => 'boolean',
             'archived_at' => 'datetime',
             'sort_order' => 'integer',
