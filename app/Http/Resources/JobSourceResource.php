@@ -15,6 +15,7 @@ class JobSourceResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name,
             'url' => $this->url,
+            'search_url' => $this->whenHas('search_url'),
             'enabled' => $this->whenHas('enabled'),
         ];
     }

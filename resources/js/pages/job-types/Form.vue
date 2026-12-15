@@ -139,7 +139,7 @@ function submit() {
                                     <strong>{{ source.name }}</strong> <span>{{ source.url }}</span>
                                 </li>
                             </ul>
-                            <p v-else class="field-hint">No enabled global sites are configured.</p>
+                            <p v-else class="field-hint">Enable shared sources in <Link href="/job-sites">Job sites</Link>.</p>
 
                             <h2>Additional sites</h2>
                             <p class="field-hint additional-sites-hint">Add a site name and the full URL of its job listings or careers page.</p>

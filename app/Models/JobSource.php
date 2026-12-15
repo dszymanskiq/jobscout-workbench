@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
-#[Fillable(['name', 'url', 'enabled'])]
+#[Fillable(['name', 'url', 'search_url', 'enabled'])]
 class JobSource extends Model
 {
     protected function casts(): array
