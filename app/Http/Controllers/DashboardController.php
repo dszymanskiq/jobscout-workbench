@@ -14,7 +14,6 @@ class DashboardController extends Controller
         $jobTypes = JobType::query()->inDisplayOrder()->get(['id', 'name']);
 
         return Inertia::render('Home', [
-            'appName' => config('app.name'),
             'jobTypes' => JobTypeResource::collection($jobTypes)->resolve(),
         ]);
     }
