@@ -2,18 +2,22 @@
 
 namespace Tests\Feature;
 
+use App\Models\JobType;
 use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class HomePageTest extends TestCase
 {
+    use RefreshDatabase;
+
     public function test_guests_are_redirected_to_sign_in(): void
     {
         $this->get(route('home'))->assertRedirectToRoute('login');
     }
 
-    public function test_the_owner_can_view_the_home_page(): void
+    public function test_the_dashboard_is_empty_without_active_job_types(): void
     {
         $this->actingAs(User::factory()->make())
             ->withoutVite()
@@ -21,6 +25,25 @@ class HomePageTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Home')
-                ->where('appName', config('app.name')));
+                ->where('appName', config('app.name'))
+                ->has('jobTypes', 0));
+    }
+
+    public function test_the_dashboard_lists_active_job_types_in_display_order(): void
+    {
+        $first = JobType::query()->create(['name' => 'Development', 'sort_order' => 2]);
+        $second = JobType::query()->create(['name' => 'Technical writing', 'sort_order' => 1]);
+        JobType::query()->create(['name' => 'Deleted type'])->delete();
+
+        $this->actingAs(User::factory()->make())
+            ->withoutVite()
+            ->get(route('home'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Home')
+                ->where('jobTypes', [
+                    ['id' => $second->id, 'name' => $second->name],
+                    ['id' => $first->id, 'name' => $first->name],
+                ]));
     }
 }
