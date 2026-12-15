@@ -31,9 +31,7 @@ class JobTypeManagementTest extends TestCase
 
         $this->post(route('job-types.store'), [
             'name' => 'Automation',
-            'requirements' => "Build business workflows.\nREST or GraphQL",
-            'preferences' => 'MySQL',
-            'inclusion_examples' => 'Integration specialist',
+            'criteria' => "Build business workflows and API integrations.\nInclude implementation roles.",
             'exclusions' => [
                 'Manual data entry',
                 'Requires more than 3 on-site days per week.',
@@ -51,9 +49,7 @@ class JobTypeManagementTest extends TestCase
         $this->assertFalse($type->allow_other_websites);
         $this->get(route('job-types.edit', $type))->assertInertia(fn (Assert $page) => $page
             ->component('job-types/Form')
-            ->where('jobType.requirements', "Build business workflows.\nREST or GraphQL")
-            ->where('jobType.preferences', 'MySQL')
-            ->where('jobType.inclusion_examples', 'Integration specialist')
+            ->where('jobType.criteria', "Build business workflows and API integrations.\nInclude implementation roles.")
             ->where('jobType.exclusions', [
                 'Manual data entry',
                 'Requires more than 3 on-site days per week.',
@@ -74,8 +70,7 @@ class JobTypeManagementTest extends TestCase
         $type->refresh();
         $this->assertSame('Workflow automation', $type->name);
         $this->assertTrue($type->allow_other_websites);
-        $this->assertSame("Build business workflows.\nREST or GraphQL", $type->requirements);
-        $this->assertSame('MySQL', $type->preferences);
+        $this->assertSame("Build business workflows and API integrations.\nInclude implementation roles.", $type->criteria);
         $this->assertSame(['Requires more than 3 on-site days per week.'], $type->exclusions);
         $this->assertSame($first->id, $type->sources()->sole()->id);
         $this->assertSame('Renamed board', $first->refresh()->name);
@@ -100,28 +95,25 @@ class JobTypeManagementTest extends TestCase
 
         $type = JobType::query()->sole();
         $this->assertSame('Technical writing', $type->name);
-        $this->assertNull($type->requirements);
-        $this->assertNull($type->preferences);
+        $this->assertNull($type->criteria);
         $this->assertFalse($type->allow_other_websites);
         $this->assertSame(0, $type->sources()->count());
     }
 
-    public function test_existing_search_notes_remain_available_alongside_new_requirements(): void
+    public function test_the_owner_can_update_the_search_description(): void
     {
         $this->actingAs(User::factory()->create())->withoutVite();
-        $notes = "Build API integrations.\nPrefer experience with MySQL.";
-        $type = JobType::query()->create(['name' => 'Integrations', 'criteria' => $notes]);
+        $type = JobType::query()->create(['name' => 'Integrations', 'criteria' => 'API development.']);
+        $description = "Find roles building API integrations.\nInclude implementation specialists.";
 
         $this->put(route('job-types.update', $type), [
             'name' => 'Integrations',
-            'requirements' => 'Laravel or Symfony',
+            'criteria' => $description,
         ])->assertRedirectToRoute('job-types.index');
 
         $this->get(route('job-types.edit', $type))->assertInertia(fn (Assert $page) => $page
             ->component('job-types/Form')
-            ->where('jobType.criteria', $notes)
-            ->where('jobType.requirements', 'Laravel or Symfony')
-            ->where('jobType.preferences', null));
+            ->where('jobType.criteria', $description));
     }
 
     public function test_exclusions_require_non_blank_text_rules(): void

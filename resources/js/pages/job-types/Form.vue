@@ -13,27 +13,11 @@ const advanced = ref<HTMLDetailsElement | null>(null);
 const form = useForm<JobTypeForm>({
     name: props.jobType?.name ?? '',
     criteria: props.jobType?.criteria ?? '',
-    requirements: props.jobType?.requirements ?? '',
-    preferences: props.jobType?.preferences ?? '',
-    inclusion_examples: props.jobType?.inclusion_examples ?? '',
     exclusions: [...(props.jobType?.exclusions ?? [])],
     location_rules: props.jobType?.location_rules ?? '',
     allow_other_websites: props.jobType?.allow_other_websites ?? false,
     sources: props.jobType?.sources.map(({ id, name, url, enabled }) => ({ id, name, url, enabled })) ?? [],
 });
-
-const profileFields = [
-    {
-        key: 'location_rules', label: 'Accepted locations',
-        hint: 'Enter one option per line. A job must match at least one option (OR) and all conditions on that line (AND).',
-        example: 'Hybrid in Warsaw, at most 2 office days per week\nFully remote from Poland',
-    },
-    {
-        key: 'inclusion_examples', label: 'Examples to include',
-        hint: 'Enter one example per line. Each example is an alternative (OR). Related roles can also qualify.',
-        example: 'Backend PHP Developer\nBuild API integrations',
-    },
-] as const;
 
 function removeExclusion(index: number) {
     for (let row = index; row < form.exclusions.length; row++) {
@@ -72,57 +56,35 @@ function submit() {
                     <div class="profile-fields">
                         <div class="field">
                             <label for="job-type-name">Name</label>
-                            <span id="job-type-name-hint" class="field-hint">Give this search a short label for the job types list.</span>
+                            <span id="job-type-name-hint" class="field-hint">Use a short job title or category.</span>
                             <input
                                 id="job-type-name" v-model="form.name" type="text" maxlength="255" required
-                                placeholder="Backend PHP developer" :aria-invalid="Boolean(form.errors.name)"
+                                placeholder="Laravel developer" :aria-invalid="Boolean(form.errors.name)"
                                 :aria-describedby="form.errors.name ? 'job-type-name-hint job-type-name-error' : 'job-type-name-hint'"
                             >
                             <span v-if="form.errors.name" id="job-type-name-error" class="field-error">{{ form.errors.name }}</span>
                         </div>
-                        <fieldset class="search-criteria">
-                            <legend>What should we look for?</legend>
-                            <div class="field">
-                                <label for="requirements">Must have</label>
-                                <span id="requirements-hint" class="field-hint">Enter one requirement per line. A job must meet each line. Put alternatives together, such as “Laravel or Symfony.”</span>
-                                <textarea
-                                    id="requirements" v-model="form.requirements" rows="2" maxlength="10000"
-                                    :placeholder="'Build APIs\nLaravel or Symfony'" :aria-invalid="Boolean(form.errors.requirements)"
-                                    :aria-describedby="form.errors.requirements ? 'requirements-hint requirements-error' : 'requirements-hint'"
-                                />
-                                <span v-if="form.errors.requirements" id="requirements-error" class="field-error">{{ form.errors.requirements }}</span>
-                            </div>
-                            <div class="field">
-                                <label for="preferences">Nice to have</label>
-                                <span id="preferences-hint" class="field-hint">Enter one optional preference per line. Matching these makes a job a better fit.</span>
-                                <textarea
-                                    id="preferences" v-model="form.preferences" rows="2" maxlength="10000"
-                                    :placeholder="'MySQL\nExperience with Docker'" :aria-invalid="Boolean(form.errors.preferences)"
-                                    :aria-describedby="form.errors.preferences ? 'preferences-hint preferences-error' : 'preferences-hint'"
-                                />
-                                <span v-if="form.errors.preferences" id="preferences-error" class="field-error">{{ form.errors.preferences }}</span>
-                            </div>
-                            <div v-if="jobType?.criteria" class="field">
-                                <label for="criteria">Search notes</label>
-                                <textarea
-                                    id="criteria" v-model="form.criteria" rows="3" maxlength="25000"
-                                    :aria-invalid="Boolean(form.errors.criteria)"
-                                    :aria-describedby="form.errors.criteria ? 'criteria-error' : undefined"
-                                />
-                                <span v-if="form.errors.criteria" id="criteria-error" class="field-error">{{ form.errors.criteria }}</span>
-                            </div>
-                        </fieldset>
-                        <div class="field-grid">
-                            <div v-for="field in profileFields" :key="field.key" class="field">
-                                <label :for="field.key">{{ field.label }}</label>
-                                <span :id="`${field.key}-hint`" class="field-hint">{{ field.hint }}</span>
-                                <textarea
-                                    :id="field.key" v-model="form[field.key]" rows="3" maxlength="10000"
-                                    :placeholder="field.example" :aria-invalid="Boolean(form.errors[field.key])"
-                                    :aria-describedby="form.errors[field.key] ? `${field.key}-hint ${field.key}-error` : `${field.key}-hint`"
-                                />
-                                <span v-if="form.errors[field.key]" :id="`${field.key}-error`" class="field-error">{{ form.errors[field.key] }}</span>
-                            </div>
+                        <div class="field">
+                            <label for="criteria">Search description <span class="optional">(optional)</span></label>
+                            <span id="criteria-hint" class="field-hint">Describe the work you want to find. Add examples of roles, duties, or skills if helpful.</span>
+                            <textarea
+                                id="criteria" v-model="form.criteria" rows="3" maxlength="60000"
+                                placeholder="Find roles that build business workflows and API integrations, including implementation and consulting roles."
+                                :aria-invalid="Boolean(form.errors.criteria)"
+                                :aria-describedby="form.errors.criteria ? 'criteria-hint criteria-error' : 'criteria-hint'"
+                            />
+                            <span v-if="form.errors.criteria" id="criteria-error" class="field-error">{{ form.errors.criteria }}</span>
+                        </div>
+                        <div class="field">
+                            <label for="location_rules">Accepted locations</label>
+                            <span id="location_rules-hint" class="field-hint">Enter one option per line. A job must match at least one option (OR) and all conditions on that line (AND).</span>
+                            <textarea
+                                id="location_rules" v-model="form.location_rules" rows="3" maxlength="10000"
+                                :placeholder="'Hybrid in Warsaw, at most 2 office days per week\nFully remote from Poland'"
+                                :aria-invalid="Boolean(form.errors.location_rules)"
+                                :aria-describedby="form.errors.location_rules ? 'location_rules-hint location_rules-error' : 'location_rules-hint'"
+                            />
+                            <span v-if="form.errors.location_rules" id="location_rules-error" class="field-error">{{ form.errors.location_rules }}</span>
                         </div>
                     </div>
                 </fieldset>
@@ -266,20 +228,6 @@ h2 {
     gap: 1rem;
 }
 
-.search-criteria {
-    display: grid;
-    gap: 1rem;
-    min-width: 0;
-    margin: 0;
-    padding: 0;
-    border: 0;
-}
-
-.search-criteria legend {
-    margin-bottom: 0.6rem;
-    padding: 0;
-}
-
 .field-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
 }
@@ -320,6 +268,11 @@ h2 {
     margin: 0;
     color: #45554a;
     font-size: 0.9rem;
+    font-weight: normal;
+}
+
+.optional {
+    color: #45554a;
     font-weight: normal;
 }
 

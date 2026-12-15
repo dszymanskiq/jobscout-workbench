@@ -39,7 +39,7 @@ The seed is disabled by default. When enabled, it creates one account in an empt
 
 ## Set up job types
 
-Open **Job types** to name a search. Add one requirement per line under **Must have** and optional preferences under **Nice to have**. Put alternatives on the same line, such as “Laravel or Symfony.” Enter one inclusion example per line. Each example gives the search a possible match, and related roles can qualify too.
+Open **Job types** to name a search. Add a **Search description** if the name needs more context. Use plain text to describe the roles or duties you’re looking for, with examples if helpful.
 
 Enter one location option per line. A vacancy must match at least one option and meet all the conditions on that line. Add one custom exclusion per row. An example rule is “Requires more than three on-site days per week.” Use **Advanced options** to configure website scope.
 

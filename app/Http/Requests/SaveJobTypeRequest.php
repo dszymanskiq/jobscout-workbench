@@ -13,10 +13,7 @@ class SaveJobTypeRequest extends FormRequest
 
         return [
             'name' => ['required', 'string', 'max:255'],
-            'criteria' => ['nullable', 'string', 'max:25000'],
-            'requirements' => ['nullable', 'string', 'max:10000'],
-            'preferences' => ['nullable', 'string', 'max:10000'],
-            'inclusion_examples' => ['nullable', 'string', 'max:10000'],
+            'criteria' => ['nullable', 'string', 'max:60000'],
             'exclusions' => ['sometimes', 'array', 'list'],
             'exclusions.*' => ['required', 'string', 'max:10000'],
             'location_rules' => ['nullable', 'string', 'max:10000'],
@@ -36,9 +33,7 @@ class SaveJobTypeRequest extends FormRequest
     public function attributes(): array
     {
         return [
-            'criteria' => 'search notes',
-            'requirements' => 'must-haves',
-            'preferences' => 'nice-to-haves',
+            'criteria' => 'search description',
             'exclusions.*' => 'exclusion rule',
             'sources.*.name' => 'source name',
             'sources.*.url' => 'source URL',

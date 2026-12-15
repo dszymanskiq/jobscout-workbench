@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
-    'name', 'criteria', 'requirements', 'preferences', 'inclusion_examples', 'exclusions', 'location_rules',
+    'name', 'criteria', 'exclusions', 'location_rules',
     'allow_other_websites',
     'sort_order', 'archived_at',
 ])]
