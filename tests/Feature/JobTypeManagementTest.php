@@ -22,9 +22,12 @@ class JobTypeManagementTest extends TestCase
         $this->get(route('job-types.index'))->assertRedirectToRoute('login');
         $this->get(route('job-types.edit', $type))->assertRedirectToRoute('login');
         $this->post(route('job-types.store'))->assertRedirectToRoute('login');
-        $this->patch(route('job-types.archive', $type), ['archived' => true])->assertRedirectToRoute('login');
+        $this->delete(route('job-types.destroy', $type))->assertRedirectToRoute('login');
+        $this->assertNotSoftDeleted($type);
 
-        $this->assertNull($type->refresh()->archived_at);
+        $type->delete();
+        $this->patch(route('job-types.restore', $type))->assertRedirectToRoute('login');
+        $this->assertSoftDeleted($type);
     }
 
     public function test_all_job_type_routes_enforce_the_policy(): void
@@ -35,7 +38,9 @@ class JobTypeManagementTest extends TestCase
         $this->mock(JobTypePolicy::class, function (MockInterface $policy): void {
             $policy->shouldReceive('viewAny')->once()->andReturn(false);
             $policy->shouldReceive('create')->twice()->andReturn(false);
-            $policy->shouldReceive('update')->times(4)->andReturn(false);
+            $policy->shouldReceive('update')->times(3)->andReturn(false);
+            $policy->shouldReceive('delete')->once()->andReturn(false);
+            $policy->shouldReceive('restore')->once()->andReturn(false);
         });
 
         $this->get(route('job-types.index'))->assertForbidden();
@@ -44,12 +49,16 @@ class JobTypeManagementTest extends TestCase
         $this->get(route('job-types.edit', $type))->assertForbidden();
         $this->put(route('job-types.update', $type), ['name' => 'Attempted update'])->assertForbidden();
         $this->patch(route('job-types.move', $type), ['direction' => 'down'])->assertForbidden();
-        $this->patch(route('job-types.archive', $type), ['archived' => true])->assertForbidden();
+        $this->delete(route('job-types.destroy', $type))->assertForbidden();
 
         $type->refresh();
         $this->assertSame('Private search', $type->name);
-        $this->assertNull($type->archived_at);
         $this->assertDatabaseCount('job_types', 1);
+        $this->assertNotSoftDeleted($type);
+
+        $type->delete();
+        $this->patch(route('job-types.restore', $type))->assertForbidden();
+        $this->assertSoftDeleted($type);
     }
 
     public function test_the_owner_can_create_and_edit_a_type_with_its_own_sources(): void
@@ -194,30 +203,38 @@ class JobTypeManagementTest extends TestCase
             ->where('globalSources.0.name', 'Global enabled'));
     }
 
-    public function test_the_owner_can_reorder_archive_and_restore_types(): void
+    public function test_the_owner_can_delete_and_restore_a_type_with_its_sources(): void
     {
         $this->actingAs(User::factory()->create())->withoutVite();
         $first = JobType::query()->create(['name' => 'First']);
         $second = JobType::query()->create(['name' => 'Second']);
-        $second->sources()->create(['name' => 'Source', 'url' => 'https://example.test/jobs', 'enabled' => true]);
+        $third = JobType::query()->create(['name' => 'Third']);
+        $source = $second->sources()->create(['name' => 'Source', 'url' => 'https://example.test/jobs', 'enabled' => true]);
 
-        $this->patch(route('job-types.move', $second), ['direction' => 'up'])->assertRedirectToRoute('job-types.index');
-        $this->patch(route('job-types.move', $second), ['direction' => 'up'])->assertRedirectToRoute('job-types.index');
-        $this->patch(route('job-types.archive', $second), ['archived' => true])->assertRedirectToRoute('job-types.index');
+        $this->delete(route('job-types.destroy', $second))->assertRedirectToRoute('job-types.index');
 
-        $this->assertNotNull($second->refresh()->archived_at);
+        $this->assertSoftDeleted($second);
+        $this->assertNull(JobType::query()->find($second->id));
+        $this->get(route('job-types.edit', $second))->assertNotFound();
+        $this->patch(route('job-types.move', $second), ['direction' => 'up'])->assertNotFound();
+
+        $this->patch(route('job-types.move', $third), ['direction' => 'up'])->assertRedirectToRoute('job-types.index');
         $this->get(route('job-types.index'))->assertInertia(fn (Assert $page) => $page
             ->component('job-types/Index')
-            ->where('jobTypes.0.id', $second->id)
-            ->where('jobTypes.0.sources_count', 1)
-            ->where('jobTypes.1.id', $first->id));
+            ->where('jobTypes.0.id', $third->id)
+            ->where('jobTypes.1.id', $first->id)
+            ->where('jobTypes.2.id', $second->id)
+            ->where('jobTypes.2.sources_count', 1)
+            ->where('jobTypes.2.deleted_at', $second->refresh()->deleted_at->toJSON()));
 
-        $this->patch(route('job-types.archive', $second), ['archived' => false])->assertRedirectToRoute('job-types.index');
+        $this->patch(route('job-types.restore', $second))->assertRedirectToRoute('job-types.index');
 
-        $this->assertNull($second->refresh()->archived_at);
+        $this->assertNotSoftDeleted($second);
+        $this->assertSame($source->id, $second->sources()->sole()->id);
+        $this->assertSame([$third->id, $second->id, $first->id], JobType::query()->inDisplayOrder()->pluck('id')->all());
     }
 
-    public function test_invalid_move_and_archive_requests_leave_the_type_untouched(): void
+    public function test_invalid_move_requests_leave_the_type_untouched(): void
     {
         $this->actingAs(User::factory()->create());
         $type = JobType::query()->create(['name' => 'First']);
@@ -226,13 +243,7 @@ class JobTypeManagementTest extends TestCase
         $this->from(route('job-types.index'))
             ->patch(route('job-types.move', $type), ['direction' => 'sideways'])
             ->assertSessionHasErrors('direction');
-        $this->from(route('job-types.index'))
-            ->patch(route('job-types.archive', $type), ['archived' => 'unknown'])
-            ->assertSessionHasErrors('archived');
-
-        $type->refresh();
-        $this->assertNull($type->sort_order);
-        $this->assertNull($type->archived_at);
+        $this->assertNull($type->refresh()->sort_order);
     }
 
     public function test_database_seeding_leaves_job_types_for_the_owner_to_define(): void

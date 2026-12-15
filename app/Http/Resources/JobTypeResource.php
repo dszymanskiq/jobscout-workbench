@@ -18,7 +18,7 @@ class JobTypeResource extends JsonResource
             'location_rules' => $this->whenHas('location_rules'),
             'exclusions' => $this->whenHas('exclusions'),
             'allow_other_websites' => $this->allow_other_websites,
-            'archived_at' => $this->archived_at?->toJSON(),
+            'deleted_at' => $this->deleted_at?->toJSON(),
             'sources_count' => $this->whenCounted('sources'),
             'sources' => $this->whenLoaded('sources', fn () => JobSourceResource::collection($this->sources)->resolve($request)),
         ];

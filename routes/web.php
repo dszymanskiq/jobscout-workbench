@@ -14,12 +14,13 @@ Route::inertia('/', 'Home', ['appName' => config('app.name')])
 Route::middleware('auth')->group(function (): void {
     Route::resource('job-types', JobTypeController::class)
         ->parameters(['job-types' => 'jobType'])
-        ->only(['index', 'create', 'store', 'edit', 'update'])
+        ->only(['index', 'create', 'store', 'edit', 'update', 'destroy'])
         ->middlewareFor('index', Authorize::using('viewAny', JobType::class))
         ->middlewareFor(['create', 'store'], Authorize::using('create', JobType::class))
-        ->middlewareFor(['edit', 'update'], Authorize::using('update', 'jobType'));
+        ->middlewareFor(['edit', 'update'], Authorize::using('update', 'jobType'))
+        ->middlewareFor('destroy', Authorize::using('delete', 'jobType'));
     Route::patch('job-types/{jobType}/move', [JobTypeController::class, 'move'])
         ->can('update', 'jobType')->name('job-types.move');
-    Route::patch('job-types/{jobType}/archive', [JobTypeController::class, 'archive'])
-        ->can('update', 'jobType')->name('job-types.archive');
+    Route::patch('job-types/{jobType}/restore', [JobTypeController::class, 'restore'])
+        ->withTrashed()->can('restore', 'jobType')->name('job-types.restore');
 });

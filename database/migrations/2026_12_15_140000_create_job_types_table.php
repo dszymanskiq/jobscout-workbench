@@ -15,24 +15,14 @@ return new class extends Migration
             $table->text('location_rules')->nullable();
             $table->boolean('allow_other_websites')->default(false);
             $table->unsignedBigInteger('sort_order')->nullable();
-            $table->timestamp('archived_at')->nullable();
-            $table->timestamps();
             $table->json('exclusions')->nullable();
-        });
-
-        Schema::create('job_sources', function (Blueprint $table): void {
-            $table->id();
-            $table->foreignId('job_type_id')->nullable()->constrained()->cascadeOnDelete();
-            $table->string('name');
-            $table->string('url', 2048);
-            $table->boolean('enabled')->default(true);
+            $table->softDeletes();
             $table->timestamps();
         });
     }
 
     public function down(): void
     {
-        Schema::dropIfExists('job_sources');
         Schema::dropIfExists('job_types');
     }
 };

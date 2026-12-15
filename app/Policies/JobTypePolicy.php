@@ -22,4 +22,14 @@ class JobTypePolicy
     {
         return true;
     }
+
+    public function delete(User $user, JobType $jobType): bool
+    {
+        return true;
+    }
+
+    public function restore(User $user, JobType $jobType): bool
+    {
+        return true;
+    }
 }

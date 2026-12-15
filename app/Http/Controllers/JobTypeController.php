@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Requests\ArchiveJobTypeRequest;
 use App\Http\Requests\MoveJobTypeRequest;
 use App\Http\Requests\SaveJobTypeRequest;
 use App\Http\Resources\JobSourceResource;
@@ -19,8 +18,9 @@ class JobTypeController extends Controller
 {
     public function index(): Response
     {
-        $jobTypes = JobType::query()->inDisplayOrder()
-            ->select('id', 'name', 'allow_other_websites', 'archived_at')
+        $jobTypes = JobType::withTrashed()
+            ->orderByRaw('deleted_at IS NOT NULL')->inDisplayOrder()
+            ->select('id', 'name', 'allow_other_websites', 'deleted_at')
             ->withCount('sources')->get();
 
         return Inertia::render('job-types/Index', [
@@ -85,13 +85,20 @@ class JobTypeController extends Controller
         return to_route('job-types.index');
     }
 
-    public function archive(ArchiveJobTypeRequest $request, JobType $jobType): RedirectResponse
+    public function destroy(JobType $jobType): RedirectResponse
     {
-        $archived = $request->boolean('archived');
+        $jobType->delete();
 
-        $jobType->update(['archived_at' => $archived ? ($jobType->archived_at ?? now()) : null]);
+        Inertia::flash('status', 'Job type deleted.');
 
-        Inertia::flash('status', $archived ? 'Job type archived.' : 'Job type restored.');
+        return to_route('job-types.index');
+    }
+
+    public function restore(JobType $jobType): RedirectResponse
+    {
+        $jobType->restore();
+
+        Inertia::flash('status', 'Job type restored.');
 
         return to_route('job-types.index');
     }
