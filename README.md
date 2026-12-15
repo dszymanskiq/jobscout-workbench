@@ -25,9 +25,17 @@ docker run --rm --user "$(id -u):$(id -g)" \
   laravelsail/php84-composer:latest composer install --no-interaction
 ```
 
-Open [JobScout Workbench](http://localhost:8087). Leave Vite running while you edit the frontend for hot reload. To serve compiled assets instead, stop Vite and run `./vendor/bin/sail npm run build`.
+Open [JobScout Workbench](http://localhost:8087) after seeding a test user. Leave Vite running while you edit the frontend for hot reload. To serve compiled assets instead, stop Vite and run `./vendor/bin/sail npm run build`.
 
 Laravel reaches MySQL at `mysql:3306` over the Compose network. MySQL uses a named volume and has no published host port. To change the local app port, update both `APP_PORT` and `APP_URL` in `.env`. Set `VITE_PORT` there if another project is already using 5173. Start or recreate the app container after changing either port.
+
+## Seed a test user
+
+Laravel Fortify handles authentication. The sign-in page uses Inertia and Vue, and accounts are provisioned through the database seed.
+
+Set `SEED_TEST_USER=true`, `SEED_TEST_USER_EMAIL`, and `SEED_TEST_USER_PASSWORD` in your local `.env`. You can also set `SEED_TEST_USER_NAME` to change the display name. Then run `./vendor/bin/sail artisan db:seed` and sign in with the email and password you set.
+
+The seed is disabled by default. When enabled, it creates one account in an empty users table. Re-running it preserves any existing account and its password.
 
 ## Checks
 
