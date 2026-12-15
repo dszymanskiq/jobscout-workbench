@@ -51,6 +51,8 @@ The Settings page checks whether the selected agent's CLI is available to the La
 
 ## Cover letter template
 
+Save optional **Writing instructions** in **Settings** to guide the cover letter text used for both copying and PDF export.
+
 In **Settings**, upload a DOCX with `${cover_letter}` once where the letter text should appear. Use the DOCX to set the page layout, typography, and any fixed text. **Download PDF preview** inserts sample text so you can check the result. Upload a new DOCX to replace the saved template.
 
 Sail runs Gotenberg for DOCX conversion. Set `GOTENBERG_URL` if Laravel runs outside Sail or uses a separate Gotenberg instance.

@@ -17,14 +17,18 @@ class SearchSettingsController extends Controller
 {
     public function edit(Request $request, ExecutableFinder $finder, CoverLetterTemplate $template): Response
     {
-        $settings = $request->user()->searchSettings()->firstOrNew();
+        $user = $request->user();
+        $settings = $user->searchSettings()->firstOrNew();
 
         Gate::authorize('view', $settings);
+
+        Inertia::encryptHistory();
 
         return Inertia::render('settings/Edit', [
             'settings' => SearchSettingsResource::make($settings)->resolve(),
             'agents' => $this->agentOptions($finder),
-            'hasTemplate' => $template->exists($request->user()),
+            'coverLetterInstructions' => $user->cover_letter_instructions,
+            'hasTemplate' => $template->exists($user),
         ]);
     }
 
