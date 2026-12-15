@@ -43,6 +43,12 @@ Open **Job types** to name a search. Add a **Search description** if the name ne
 
 Enter one location option per line. A vacancy must match at least one option and meet all the conditions on that line. Add one custom exclusion per row. An example rule is “Requires more than three on-site days per week.” Use **Advanced options** to configure website scope.
 
+## Search settings
+
+Open **Settings** to choose a coding agent, set the maximum number of offers per search, and save search and cover letter preferences. Leave the optional model or profile blank to use the agent's default.
+
+The Settings page checks whether the selected agent's CLI is available to the Laravel app. Its executable must be on the app's `PATH` or configured with an absolute path in `.env` using `SEARCH_CODEX_EXECUTABLE`, `SEARCH_HERMES_EXECUTABLE`, or `SEARCH_OPENCODE_EXECUTABLE`. With Sail, those paths refer to files inside the container.
+
 ## Checks
 
 ```sh

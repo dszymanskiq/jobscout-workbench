@@ -3,17 +3,26 @@
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\JobSourceController;
 use App\Http\Controllers\JobTypeController;
+use App\Http\Controllers\SearchSettingsController;
 use App\Models\JobSource;
 use App\Models\JobType;
 use Illuminate\Auth\Middleware\Authorize;
 use Illuminate\Support\Facades\Route;
+use Inertia\Inertia;
+use Inertia\Response;
 
-Route::inertia('/login', 'auth/Login')
-    ->middleware('guest')->name('login');
+Route::get('/login', function (): Response {
+    Inertia::clearHistory();
+
+    return Inertia::render('auth/Login');
+})->middleware('guest')->name('login');
 
 Route::middleware('auth')->group(function (): void {
     Route::get('/', DashboardController::class)
         ->can('viewAny', JobType::class)->name('home');
+
+    Route::get('/settings', [SearchSettingsController::class, 'edit'])->name('settings.edit');
+    Route::put('/settings', [SearchSettingsController::class, 'update'])->name('settings.update');
 
     Route::resource('job-sources', JobSourceController::class)
         ->parameters(['job-sources' => 'jobSource'])

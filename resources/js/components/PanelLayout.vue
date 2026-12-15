@@ -2,7 +2,7 @@
 import { Form, Link } from '@inertiajs/vue3';
 
 defineProps<{
-    active: 'home' | 'job-types' | 'job-sources';
+    active: 'home' | 'job-types' | 'job-sources' | 'settings';
 }>();
 </script>
 
@@ -14,6 +14,7 @@ defineProps<{
                 <Link href="/" :aria-current="active === 'home' ? 'page' : undefined">Dashboard</Link>
                 <Link href="/job-types" :aria-current="active === 'job-types' ? 'page' : undefined">Job types</Link>
                 <Link href="/job-sources" :aria-current="active === 'job-sources' ? 'page' : undefined">Job sources</Link>
+                <Link href="/settings" :aria-current="active === 'settings' ? 'page' : undefined">Settings</Link>
             </nav>
             <Form action="/logout" method="post" v-slot="{ processing }">
                 <button class="button" type="submit" :disabled="processing">Sign out</button>
