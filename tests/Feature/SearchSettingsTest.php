@@ -25,12 +25,9 @@ class SearchSettingsTest extends TestCase
         $this->actingAs(User::factory()->create())->withoutVite()
             ->get(route('settings.edit'))
             ->assertOk()
-            ->assertHeader('Cache-Control', 'no-store, private')
-            ->assertViewHas('page.encryptHistory', true)
             ->assertInertia(fn (Assert $page) => $page
                 ->component('settings/Edit')
-                ->where('settings.agent', null)
-                ->where('settings.max_results', 10)
+                ->where('settings', ['agent' => null, 'max_results' => 10])
                 ->has('agents', 3)
                 ->where('agents.0.value', 'codex')
                 ->where('agents.0.installed', true)
@@ -41,45 +38,28 @@ class SearchSettingsTest extends TestCase
         $this->assertDatabaseCount('search_settings', 0);
     }
 
-    public function test_settings_are_saved_per_account_and_private_letter_details_are_encrypted(): void
+    public function test_search_settings_are_saved_per_account(): void
     {
         $owner = User::factory()->create();
         $otherUser = User::factory()->create();
 
         $this->actingAs($owner)->withoutVite()->put(route('settings.update'), [
             'agent' => 'codex',
-            'agent_model' => 'sample-model',
             'max_results' => 6,
-            'search_languages' => 'Polish or English',
-            'contract_preferences' => 'Prefer permanent contracts',
-            'candidate_facts' => 'Built an internal dashboard.',
-            'letter_style' => 'Use short paragraphs.',
-            'candidate_name' => 'Example Candidate',
-            'candidate_contact' => 'candidate@example.test',
-            'letter_branding' => 'Application',
             'user_id' => $otherUser->id,
         ])->assertRedirectToRoute('settings.edit');
 
         $settings = $owner->searchSettings()->sole();
         $this->assertSame(CodingAgent::Codex, $settings->agent);
-        $this->assertSame('Built an internal dashboard.', $settings->candidate_facts);
-        $this->assertNotSame($settings->candidate_facts, $settings->getRawOriginal('candidate_facts'));
-        $this->assertNotSame($settings->candidate_contact, $settings->getRawOriginal('candidate_contact'));
 
         $this->get(route('settings.edit'))->assertInertia(fn (Assert $page) => $page
-            ->where('settings.agent_model', 'sample-model')
-            ->where('settings.max_results', 6)
-            ->where('settings.search_languages', 'Polish or English')
-            ->where('settings.contract_preferences', 'Prefer permanent contracts')
-            ->where('settings.candidate_name', 'Example Candidate'));
+            ->where('settings', ['agent' => 'codex', 'max_results' => 6]));
 
         $this->actingAs($otherUser)->get(route('settings.edit'))->assertInertia(fn (Assert $page) => $page
-            ->where('settings.agent', null)
-            ->where('settings.candidate_facts', null));
+            ->where('settings', ['agent' => null, 'max_results' => 10]));
 
         $this->actingAs($owner)->put(route('settings.update'), [
             'agent' => 'opencode',
-            'agent_model' => 'provider/model',
             'max_results' => 1,
         ])->assertRedirectToRoute('settings.edit');
 
@@ -87,7 +67,6 @@ class SearchSettingsTest extends TestCase
         $this->assertDatabaseHas('search_settings', [
             'user_id' => $owner->id,
             'agent' => 'opencode',
-            'agent_model' => 'provider/model',
             'max_results' => 1,
         ]);
     }
@@ -99,10 +78,8 @@ class SearchSettingsTest extends TestCase
         $this->put(route('settings.update'), [
             'agent' => 'example',
             'max_results' => 0,
-            'candidate_facts' => 'Private details',
         ])->assertRedirectToRoute('settings.edit')
-            ->assertSessionHasErrors(['agent', 'max_results'])
-            ->assertSessionMissing('_old_input.candidate_facts');
+            ->assertSessionHasErrors(['agent', 'max_results']);
 
         $this->put(route('settings.update'), [
             'agent' => 'opencode',
@@ -116,6 +93,6 @@ class SearchSettingsTest extends TestCase
             'max_results' => 3,
         ])->assertSessionHasNoErrors();
 
-        $this->assertDatabaseHas('search_settings', ['agent' => 'hermes', 'agent_model' => null]);
+        $this->assertDatabaseHas('search_settings', ['agent' => 'hermes', 'max_results' => 3]);
     }
 }

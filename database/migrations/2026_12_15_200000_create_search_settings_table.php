@@ -12,15 +12,7 @@ return new class extends Migration
             $table->id();
             $table->foreignId('user_id')->unique()->constrained()->cascadeOnDelete();
             $table->string('agent');
-            $table->string('agent_model')->nullable();
             $table->unsignedInteger('max_results')->default(10);
-            $table->text('search_languages')->nullable();
-            $table->text('contract_preferences')->nullable();
-            $table->mediumText('candidate_facts')->nullable();
-            $table->text('letter_style')->nullable();
-            $table->text('candidate_name')->nullable();
-            $table->text('candidate_contact')->nullable();
-            $table->text('letter_branding')->nullable();
             $table->timestamps();
         });
     }

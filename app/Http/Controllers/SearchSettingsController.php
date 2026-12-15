@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\CodingAgent;
 use App\Http\Requests\SaveSearchSettingsRequest;
 use App\Http\Resources\SearchSettingsResource;
+use App\Services\CoverLetterTemplate;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -14,17 +15,16 @@ use Symfony\Component\Process\ExecutableFinder;
 
 class SearchSettingsController extends Controller
 {
-    public function edit(Request $request, ExecutableFinder $finder): Response
+    public function edit(Request $request, ExecutableFinder $finder, CoverLetterTemplate $template): Response
     {
         $settings = $request->user()->searchSettings()->firstOrNew();
 
         Gate::authorize('view', $settings);
 
-        Inertia::encryptHistory();
-
         return Inertia::render('settings/Edit', [
             'settings' => SearchSettingsResource::make($settings)->resolve(),
             'agents' => $this->agentOptions($finder),
+            'hasTemplate' => $template->exists($request->user()),
         ]);
     }
 

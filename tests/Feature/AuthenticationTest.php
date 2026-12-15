@@ -99,6 +99,5 @@ class AuthenticationTest extends TestCase
 
         $this->assertGuest();
         $this->get(route('home'))->assertRedirectToRoute('login');
-        $this->withoutVite()->get(route('login'))->assertViewHas('page.clearHistory', true);
     }
 }

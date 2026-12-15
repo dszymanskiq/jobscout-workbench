@@ -8,7 +8,7 @@ h1 {
     letter-spacing: -0.045em;
 }
 
-.settings-form {
+.settings-grid {
     display: grid;
     align-items: start;
     gap: 1rem;
@@ -39,16 +39,15 @@ label {
     font-weight: 600;
 }
 
-.optional,
 .hint {
+    margin: 0;
     color: #45554a;
     font-size: 0.84rem;
     font-weight: normal;
 }
 
 input,
-select,
-textarea {
+select {
     width: 100%;
     min-height: 2.75rem;
     padding: 0.55rem 0.7rem;
@@ -60,15 +59,11 @@ textarea {
     font: inherit;
 }
 
-textarea {
-    resize: vertical;
-}
-
 input[type='number'] {
     max-width: 9rem;
 }
 
-:is(input, select, textarea):focus-visible {
+:is(input, select):focus-visible {
     outline: 2px solid #276741;
     outline-offset: 2px;
 }
@@ -85,7 +80,6 @@ input[type='number'] {
 
 .actions {
     display: flex;
-    grid-column: 1 / -1;
     align-items: center;
     flex-wrap: wrap;
     gap: 0.75rem;
@@ -97,7 +91,7 @@ input[type='number'] {
 }
 
 @media (min-width: 50rem) {
-    .settings-form {
+    .settings-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
