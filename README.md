@@ -45,7 +45,7 @@ Enter one location option per line. A vacancy must match at least one option and
 
 ## Search settings
 
-Open **Settings** to choose a coding agent, set the maximum number of offers per search, and save search and cover letter preferences. Leave the optional model or profile blank to use the agent's default.
+Open **Settings** to choose a coding agent, set the maximum number of offers per search, and save search and cover letter preferences. Each agent uses its default configuration. Enter a model identifier to override the default model.
 
 The Settings page checks whether the selected agent's CLI is available to the Laravel app. Its executable must be on the app's `PATH` or configured with an absolute path in `.env` using `SEARCH_CODEX_EXECUTABLE`, `SEARCH_HERMES_EXECUTABLE`, or `SEARCH_OPENCODE_EXECUTABLE`. With Sail, those paths refer to files inside the container.
 

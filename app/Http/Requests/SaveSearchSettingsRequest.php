@@ -12,10 +12,6 @@ class SaveSearchSettingsRequest extends FormRequest
     {
         return [
             'agent' => ['required', Rule::enum(CodingAgent::class)],
-            'agent_profile' => [
-                Rule::prohibitedIf($this->input('agent') === CodingAgent::OpenCode->value),
-                'nullable', 'string', 'max:128', 'regex:/\A[A-Za-z0-9][A-Za-z0-9_.-]*\z/',
-            ],
             'agent_model' => ['nullable', 'string', 'max:255'],
             'max_results' => ['required', 'integer', 'min:1', 'max:4294967295'],
             'search_languages' => ['nullable', 'string', 'max:1000'],

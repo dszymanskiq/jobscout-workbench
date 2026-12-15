@@ -30,7 +30,6 @@ class SearchSettingsController extends Controller
                 return [
                     'value' => $agent->value,
                     'label' => $agent->name,
-                    'supports_profile' => $agent->supportsProfile(),
                     'installed' => $path ? is_file($path) && is_executable($path) : $finder->find($agent->value) !== null,
                 ];
             }, CodingAgent::cases()),

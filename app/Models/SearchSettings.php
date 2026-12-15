@@ -8,14 +8,13 @@ use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Model;
 
 #[Fillable([
-    'agent', 'agent_profile', 'agent_model', 'max_results', 'search_languages', 'contract_preferences',
+    'agent', 'agent_model', 'max_results', 'search_languages', 'contract_preferences',
     'candidate_facts', 'letter_style', 'candidate_name', 'candidate_contact', 'letter_branding',
 ])]
 #[Hidden(['candidate_facts', 'letter_style', 'candidate_name', 'candidate_contact', 'letter_branding'])]
 class SearchSettings extends Model
 {
     protected $attributes = [
-        'agent_profile' => null,
         'agent_model' => null,
         'max_results' => 10,
         'search_languages' => null,

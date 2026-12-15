@@ -6,13 +6,11 @@ import PanelLayout from '../../components/PanelLayout.vue';
 type Agent = {
     value: 'codex' | 'hermes' | 'opencode';
     label: string;
-    supports_profile: boolean;
     installed: boolean;
 };
 
 type Settings = {
     agent: Agent['value'] | null;
-    agent_profile: string | null;
     agent_model: string | null;
     max_results: number;
     search_languages: string | null;
@@ -47,8 +45,7 @@ const letterFields = [
 function changeAgent() {
     const isSavedAgent = form.agent === props.settings.agent;
     form.agent_model = isSavedAgent ? props.settings.agent_model : null;
-    form.agent_profile = isSavedAgent ? props.settings.agent_profile : null;
-    form.clearErrors('agent', 'agent_model', 'agent_profile');
+    form.clearErrors('agent', 'agent_model');
 }
 
 function submit() {
@@ -82,16 +79,6 @@ function submit() {
                             <template v-else>Each search uses the agent you select here.</template>
                         </small>
                         <small v-if="form.errors.agent" id="agent-error" class="field-error">{{ form.errors.agent }}</small>
-                    </div>
-
-                    <div v-if="selectedAgent?.supports_profile" class="field">
-                        <label for="agent-profile">Profile <span class="optional">(optional)</span></label>
-                        <input
-                            id="agent-profile" v-model="form.agent_profile" maxlength="128" placeholder="Runtime default"
-                            :aria-invalid="Boolean(form.errors.agent_profile)" aria-describedby="agent-profile-hint agent-profile-error"
-                        >
-                        <small id="agent-profile-hint" class="hint">Enter the name of a profile configured for {{ selectedAgent.label }}.</small>
-                        <small v-if="form.errors.agent_profile" id="agent-profile-error" class="field-error">{{ form.errors.agent_profile }}</small>
                     </div>
 
                     <div v-if="selectedAgent" class="field">

@@ -33,11 +33,9 @@ class SearchSettingsTest extends TestCase
                 ->where('settings.max_results', 10)
                 ->has('agents', 3)
                 ->where('agents.0.value', 'codex')
-                ->where('agents.0.supports_profile', true)
                 ->where('agents.0.installed', true)
                 ->where('agents.1.value', 'hermes')
                 ->where('agents.2.value', 'opencode')
-                ->where('agents.2.supports_profile', false)
                 ->where('agents.2.installed', false));
 
         $this->assertDatabaseCount('search_settings', 0);
@@ -50,7 +48,6 @@ class SearchSettingsTest extends TestCase
 
         $this->actingAs($owner)->withoutVite()->put(route('settings.update'), [
             'agent' => 'codex',
-            'agent_profile' => 'job-search',
             'agent_model' => 'sample-model',
             'max_results' => 6,
             'search_languages' => 'Polish or English',
@@ -70,7 +67,6 @@ class SearchSettingsTest extends TestCase
         $this->assertNotSame($settings->candidate_contact, $settings->getRawOriginal('candidate_contact'));
 
         $this->get(route('settings.edit'))->assertInertia(fn (Assert $page) => $page
-            ->where('settings.agent_profile', 'job-search')
             ->where('settings.agent_model', 'sample-model')
             ->where('settings.max_results', 6)
             ->where('settings.search_languages', 'Polish or English')
@@ -91,13 +87,12 @@ class SearchSettingsTest extends TestCase
         $this->assertDatabaseHas('search_settings', [
             'user_id' => $owner->id,
             'agent' => 'opencode',
-            'agent_profile' => null,
             'agent_model' => 'provider/model',
             'max_results' => 1,
         ]);
     }
 
-    public function test_search_settings_validate_agent_cap_and_profile_support(): void
+    public function test_search_settings_require_a_supported_agent_and_a_positive_integer_cap(): void
     {
         $this->actingAs(User::factory()->create())->from(route('settings.edit'));
 
@@ -111,16 +106,16 @@ class SearchSettingsTest extends TestCase
 
         $this->put(route('settings.update'), [
             'agent' => 'opencode',
-            'agent_profile' => 'job-search',
             'max_results' => 2.5,
-        ])->assertSessionHasErrors(['agent_profile', 'max_results']);
+        ])->assertSessionHasErrors(['max_results']);
 
         $this->assertDatabaseCount('search_settings', 0);
 
         $this->put(route('settings.update'), [
             'agent' => 'hermes',
-            'agent_profile' => 'job-search',
             'max_results' => 3,
         ])->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('search_settings', ['agent' => 'hermes', 'agent_model' => null]);
     }
 }

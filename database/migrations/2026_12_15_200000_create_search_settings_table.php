@@ -12,7 +12,6 @@ return new class extends Migration
             $table->id();
             $table->foreignId('user_id')->unique()->constrained()->cascadeOnDelete();
             $table->string('agent');
-            $table->string('agent_profile')->nullable();
             $table->string('agent_model')->nullable();
             $table->unsignedInteger('max_results')->default(10);
             $table->text('search_languages')->nullable();
