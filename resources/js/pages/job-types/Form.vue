@@ -16,26 +16,20 @@ const form = useForm<JobTypeForm>({
     inclusion_examples: props.jobType?.inclusion_examples ?? '',
     exclusions: [...(props.jobType?.exclusions ?? [])],
     location_rules: props.jobType?.location_rules ?? '',
-    verification_notes: props.jobType?.verification_notes ?? '',
     allow_other_websites: props.jobType?.allow_other_websites ?? false,
     sources: props.jobType?.sources.map(({ id, name, url, enabled }) => ({ id, name, url, enabled })) ?? [],
 });
 
-const advancedFields = [
+const profileFields = [
     {
-        key: 'inclusion_examples', label: 'Additional examples to include',
-        hint: 'List extra job titles or responsibilities that match your search.',
+        key: 'location_rules', label: 'Accepted locations',
+        hint: 'List the cities or regions you accept and where remote work can be based.',
+        example: 'Within 30 km of Warsaw\nRemote from Poland',
+    },
+    {
+        key: 'inclusion_examples', label: 'Examples to include',
+        hint: 'List job titles or responsibilities that are a good match.',
         example: 'Backend PHP Developer\nBuild API integrations',
-    },
-    {
-        key: 'location_rules', label: 'Location and work mode',
-        hint: 'Specify eligible locations and any limit on time in the office.',
-        example: 'Remote from Poland.\nHybrid in Warsaw up to one day a week.',
-    },
-    {
-        key: 'verification_notes', label: 'What to verify',
-        hint: 'List facts to check in the posting or on the employer’s website.',
-        example: 'Confirm eligibility to work remotely from Poland.\nCheck the application deadline.',
     },
 ] as const;
 
@@ -50,12 +44,11 @@ function removeExclusion(index: number) {
 function submit() {
     form.submit(props.jobType ? 'put' : 'post', props.jobType ? `/job-types/${props.jobType.id}` : '/job-types', {
         onError(errors) {
-            const advancedError = Object.keys(errors).some(key =>
-                key === 'allow_other_websites' || key === 'sources' || key.startsWith('sources.')
-                || advancedFields.some(field => field.key === key),
+            const websiteError = Object.keys(errors).some(key =>
+                key === 'allow_other_websites' || key === 'sources' || key.startsWith('sources.'),
             );
 
-            if (advanced.value && advancedError) advanced.value.open = true;
+            if (advanced.value && websiteError) advanced.value.open = true;
         },
     });
 }
@@ -89,12 +82,24 @@ function submit() {
                             <label for="criteria">What should we look for?</label>
                             <span id="criteria-hint" class="field-hint">Describe the roles, must-have skills, and nice-to-haves in plain text.</span>
                             <textarea
-                                id="criteria" v-model="form.criteria" rows="4" maxlength="10000"
+                                id="criteria" v-model="form.criteria" rows="4" maxlength="25000"
                                 :placeholder="'Find PHP and Laravel roles that involve building APIs.\nPrefer experience with MySQL.'"
                                 :aria-invalid="Boolean(form.errors.criteria)"
                                 :aria-describedby="form.errors.criteria ? 'criteria-hint criteria-error' : 'criteria-hint'"
                             />
                             <span v-if="form.errors.criteria" id="criteria-error" class="field-error">{{ form.errors.criteria }}</span>
+                        </div>
+                        <div class="field-grid">
+                            <div v-for="field in profileFields" :key="field.key" class="field">
+                                <label :for="field.key">{{ field.label }}</label>
+                                <span :id="`${field.key}-hint`" class="field-hint">{{ field.hint }}</span>
+                                <textarea
+                                    :id="field.key" v-model="form[field.key]" rows="3" maxlength="10000"
+                                    :placeholder="field.example" :aria-invalid="Boolean(form.errors[field.key])"
+                                    :aria-describedby="form.errors[field.key] ? `${field.key}-hint ${field.key}-error` : `${field.key}-hint`"
+                                />
+                                <span v-if="form.errors[field.key]" :id="`${field.key}-error`" class="field-error">{{ form.errors[field.key] }}</span>
+                            </div>
                         </div>
                     </div>
                 </fieldset>
@@ -134,21 +139,6 @@ function submit() {
                 <details ref="advanced" class="advanced-options">
                     <summary>Advanced options</summary>
                     <div class="advanced-content">
-                        <fieldset class="editor-card">
-                            <legend>Search details</legend>
-                            <div class="field-grid">
-                                <div v-for="field in advancedFields" :key="field.key" class="field">
-                                    <label :for="field.key">{{ field.label }}</label>
-                                    <span :id="`${field.key}-hint`" class="field-hint">{{ field.hint }}</span>
-                                    <textarea
-                                        :id="field.key" v-model="form[field.key]" rows="3" maxlength="10000"
-                                        :placeholder="field.example" :aria-invalid="Boolean(form.errors[field.key])"
-                                        :aria-describedby="form.errors[field.key] ? `${field.key}-hint ${field.key}-error` : `${field.key}-hint`"
-                                    />
-                                    <span v-if="form.errors[field.key]" :id="`${field.key}-error`" class="field-error">{{ form.errors[field.key] }}</span>
-                                </div>
-                            </div>
-                        </fieldset>
                         <fieldset class="editor-card">
                             <legend>Search websites</legend>
                             <label class="checkbox-label">
@@ -248,7 +238,7 @@ h2 {
     font-size: 0.95rem;
 }
 
-.profile-fields, .field-grid, .advanced-content {
+.profile-fields, .field-grid {
     display: grid;
     gap: 1rem;
 }

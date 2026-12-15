@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'name', 'criteria', 'inclusion_examples', 'exclusions', 'location_rules',
-    'verification_notes', 'allow_other_websites',
+    'allow_other_websites',
     'sort_order', 'archived_at',
 ])]
 class JobType extends Model

@@ -11,7 +11,6 @@ export type JobTypeForm = {
     inclusion_examples: string | null;
     exclusions: string[];
     location_rules: string | null;
-    verification_notes: string | null;
     allow_other_websites: boolean;
     sources: JobSource[];
 };

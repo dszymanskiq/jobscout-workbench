@@ -38,7 +38,6 @@ class JobTypeManagementTest extends TestCase
                 'Requires more than 3 on-site days per week.',
             ],
             'location_rules' => 'Remote from Poland',
-            'verification_notes' => 'Check the employer listing.',
             'sources' => [
                 ['id' => null, 'name' => 'First board', 'url' => 'https://example.test/jobs', 'enabled' => true],
                 ['id' => null, 'name' => 'Second board', 'url' => 'https://another.test/jobs', 'enabled' => false],
@@ -58,7 +57,7 @@ class JobTypeManagementTest extends TestCase
                 'Requires more than 3 on-site days per week.',
             ])
             ->where('jobType.location_rules', 'Remote from Poland')
-            ->where('jobType.verification_notes', 'Check the employer listing.')
+            ->missing('jobType.verification_notes')
             ->has('jobType.sources', 2));
 
         $this->put(route('job-types.update', $type), [

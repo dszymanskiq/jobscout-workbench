@@ -13,12 +13,11 @@ class SaveJobTypeRequest extends FormRequest
 
         return [
             'name' => ['required', 'string', 'max:255'],
-            'criteria' => ['nullable', 'string', 'max:10000'],
+            'criteria' => ['nullable', 'string', 'max:25000'],
             'inclusion_examples' => ['nullable', 'string', 'max:10000'],
             'exclusions' => ['sometimes', 'array', 'list'],
             'exclusions.*' => ['required', 'string', 'max:10000'],
             'location_rules' => ['nullable', 'string', 'max:10000'],
-            'verification_notes' => ['nullable', 'string', 'max:10000'],
             'allow_other_websites' => ['sometimes', 'boolean'],
             'sources' => ['sometimes', 'array', 'list'],
             'sources.*' => ['array:id,name,url,enabled'],

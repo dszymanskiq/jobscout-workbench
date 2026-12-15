@@ -39,7 +39,7 @@ The seed is disabled by default. When enabled, it creates one account in an empt
 
 ## Set up job types
 
-Open **Job types** to name a search and describe the roles in plain text. Add one custom exclusion per row. An example rule is “Requires more than three on-site days per week.” Use **Advanced options** for extra criteria, verification checks, and website scope.
+Open **Job types** to name a search, describe the roles, and list accepted locations and examples to include. Add one custom exclusion per row. An example rule is “Requires more than three on-site days per week.” Use **Advanced options** to configure website scope.
 
 ## Checks
 
