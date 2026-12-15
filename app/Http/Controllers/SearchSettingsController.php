@@ -9,7 +9,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
-use Symfony\Component\HttpFoundation\Response;
+use Inertia\Response;
 use Symfony\Component\Process\ExecutableFinder;
 
 class SearchSettingsController extends Controller
@@ -24,16 +24,8 @@ class SearchSettingsController extends Controller
 
         return Inertia::render('settings/Edit', [
             'settings' => SearchSettingsResource::make($settings)->resolve(),
-            'agents' => array_map(function (CodingAgent $agent) use ($finder): array {
-                $path = config('search.executables.'.$agent->value);
-
-                return [
-                    'value' => $agent->value,
-                    'label' => $agent->name,
-                    'installed' => $path ? is_file($path) && is_executable($path) : $finder->find($agent->value) !== null,
-                ];
-            }, CodingAgent::cases()),
-        ])->toResponse($request)->header('Cache-Control', 'private, no-store');
+            'agents' => $this->agentOptions($finder),
+        ]);
     }
 
     public function update(SaveSearchSettingsRequest $request): RedirectResponse
@@ -48,5 +40,18 @@ class SearchSettingsController extends Controller
         Inertia::flash('status', 'Settings saved.');
 
         return to_route('settings.edit');
+    }
+
+    private function agentOptions(ExecutableFinder $finder): array
+    {
+        return array_map(function (CodingAgent $agent) use ($finder): array {
+            $executable = config('search.executables.'.$agent->value) ?: $finder->find($agent->value);
+
+            return [
+                'value' => $agent->value,
+                'label' => $agent->name,
+                'installed' => $executable !== null && is_file($executable) && is_executable($executable),
+            ];
+        }, CodingAgent::cases());
     }
 }

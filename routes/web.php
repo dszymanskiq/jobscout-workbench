@@ -7,6 +7,7 @@ use App\Http\Controllers\SearchSettingsController;
 use App\Models\JobSource;
 use App\Models\JobType;
 use Illuminate\Auth\Middleware\Authorize;
+use Illuminate\Http\Middleware\SetCacheHeaders;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -21,7 +22,8 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/', DashboardController::class)
         ->can('viewAny', JobType::class)->name('home');
 
-    Route::get('/settings', [SearchSettingsController::class, 'edit'])->name('settings.edit');
+    Route::get('/settings', [SearchSettingsController::class, 'edit'])
+        ->middleware(SetCacheHeaders::using(['private', 'no_store']))->name('settings.edit');
     Route::put('/settings', [SearchSettingsController::class, 'update'])->name('settings.update');
 
     Route::resource('job-sources', JobSourceController::class)
