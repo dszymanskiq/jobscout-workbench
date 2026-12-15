@@ -39,7 +39,7 @@ The seed is disabled by default. When enabled, it creates one account in an empt
 
 ## Set up job types
 
-Open **Job types** to name a search and describe the roles in plain text. Add exclusions for jobs you want the search to skip. For example, an on-site limit of three days per week excludes roles requiring four or more on-site days. Use **Advanced options** for extra criteria, verification checks, and website scope.
+Open **Job types** to name a search and describe the roles in plain text. Add one custom exclusion per row. An example rule is “Requires more than three on-site days per week.” Use **Advanced options** for extra criteria, verification checks, and website scope.
 
 ## Checks
 

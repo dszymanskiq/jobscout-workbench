@@ -2,10 +2,10 @@
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { ref } from 'vue';
 import PanelLayout from '../../components/PanelLayout.vue';
-import type { JobExclusion, JobTypeForm } from './types';
+import type { JobTypeForm } from './types';
 
 const props = defineProps<{
-    jobType: ({ id: number; exclusions: JobExclusion[] | null } & Omit<JobTypeForm, 'exclusions'>) | null;
+    jobType: ({ id: number; exclusions: string[] | null } & Omit<JobTypeForm, 'exclusions'>) | null;
     globalSources: { id: number; name: string; url: string }[];
 }>();
 
@@ -14,7 +14,7 @@ const form = useForm<JobTypeForm>({
     name: props.jobType?.name ?? '',
     criteria: props.jobType?.criteria ?? '',
     inclusion_examples: props.jobType?.inclusion_examples ?? '',
-    exclusions: props.jobType?.exclusions?.map(exclusion => ({ ...exclusion })) ?? [],
+    exclusions: [...(props.jobType?.exclusions ?? [])],
     location_rules: props.jobType?.location_rules ?? '',
     verification_notes: props.jobType?.verification_notes ?? '',
     allow_other_websites: props.jobType?.allow_other_websites ?? false,
@@ -39,17 +39,9 @@ const advancedFields = [
     },
 ] as const;
 
-function changeExclusionType(index: number, event: Event) {
-    const type = (event.target as HTMLSelectElement).value;
-    form.exclusions[index] = type === 'onsite_days'
-        ? { type: 'onsite_days', max_days: 3 }
-        : { type: 'custom', text: '' };
-    form.clearErrors(`exclusions.${index}.type`, `exclusions.${index}.text`, `exclusions.${index}.max_days`);
-}
-
 function removeExclusion(index: number) {
     for (let row = index; row < form.exclusions.length; row++) {
-        form.clearErrors(`exclusions.${row}.type`, `exclusions.${row}.text`, `exclusions.${row}.max_days`);
+        form.clearErrors(`exclusions.${row}`);
     }
     form.clearErrors('exclusions');
     form.exclusions.splice(index, 1);
@@ -109,48 +101,25 @@ function submit() {
 
                 <fieldset class="editor-card">
                     <legend>Exclusions</legend>
-                    <p class="field-hint">Skip jobs that match any of these rules.</p>
-                    <p v-if="!form.exclusions.length" class="field-hint exclusion-example">For example, skip jobs that require more than 3 on-site days per week.</p>
+                    <p class="field-hint">Write one condition per row. Skip jobs that match any of these rules.</p>
+                    <p v-if="!form.exclusions.length" class="field-hint exclusion-example">For example, write “Requires more than 3 on-site days per week.”</p>
                     <p v-if="form.errors.exclusions" class="field-error">{{ form.errors.exclusions }}</p>
                     <div v-if="form.exclusions.length" class="exclusions-table">
                         <table aria-label="Exclusions">
                             <thead>
-                                <tr><th scope="col">Rule</th><th scope="col">Exclude when</th><th scope="col">Actions</th></tr>
+                                <tr><th scope="col">Rule</th><th scope="col">Actions</th></tr>
                             </thead>
                             <tbody>
-                                <tr v-for="(exclusion, index) in form.exclusions" :key="index">
-                                    <td class="field-cell">
-                                        <select
-                                            :value="exclusion.type" :aria-label="`Exclusion ${index + 1} type`"
-                                            :aria-invalid="Boolean(form.errors[`exclusions.${index}.type`])"
-                                            @change="changeExclusionType(index, $event)"
-                                        >
-                                            <option value="custom">Custom rule</option>
-                                            <option value="onsite_days">On-site days per week</option>
-                                        </select>
-                                        <p v-if="form.errors[`exclusions.${index}.type`]" class="field-error">{{ form.errors[`exclusions.${index}.type`] }}</p>
-                                    </td>
+                                <tr v-for="(_, index) in form.exclusions" :key="index">
                                     <td class="field-cell exclusion-condition">
-                                        <template v-if="exclusion.type === 'onsite_days'">
-                                            <div class="days-limit">
-                                                <span>More than</span>
-                                                <input
-                                                    v-model.number="exclusion.max_days" type="number" min="0" max="7" step="1" required
-                                                    :aria-label="`Maximum on-site days for exclusion ${index + 1}`"
-                                                    :aria-invalid="Boolean(form.errors[`exclusions.${index}.max_days`])"
-                                                >
-                                                <span>days per week on-site</span>
-                                            </div>
-                                            <p v-if="form.errors[`exclusions.${index}.max_days`]" class="field-error">{{ form.errors[`exclusions.${index}.max_days`] }}</p>
-                                        </template>
-                                        <template v-else>
-                                            <textarea
-                                                v-model="exclusion.text" rows="2" maxlength="10000" required placeholder="Requires a driving licence"
-                                                :aria-label="`Exclusion ${index + 1} description`"
-                                                :aria-invalid="Boolean(form.errors[`exclusions.${index}.text`])"
-                                            />
-                                            <p v-if="form.errors[`exclusions.${index}.text`]" class="field-error">{{ form.errors[`exclusions.${index}.text`] }}</p>
-                                        </template>
+                                        <textarea
+                                            v-model="form.exclusions[index]" rows="2" maxlength="10000" required
+                                            placeholder="Requires more than 3 on-site days per week"
+                                            :aria-label="`Exclusion ${index + 1} description`"
+                                            :aria-invalid="Boolean(form.errors[`exclusions.${index}`])"
+                                            :aria-describedby="form.errors[`exclusions.${index}`] ? `exclusion-${index}-error` : undefined"
+                                        />
+                                        <p v-if="form.errors[`exclusions.${index}`]" :id="`exclusion-${index}-error`" class="field-error">{{ form.errors[`exclusions.${index}`] }}</p>
                                     </td>
                                     <td>
                                         <button type="button" class="button remove-exclusion" :aria-label="`Remove exclusion ${index + 1}`" @click="removeExclusion(index)">Remove</button>
@@ -159,7 +128,7 @@ function submit() {
                             </tbody>
                         </table>
                     </div>
-                    <button type="button" class="button add-source" @click="form.exclusions.push({ type: 'custom', text: '' })">Add exclusion</button>
+                    <button type="button" class="button add-exclusion" @click="form.exclusions.push('')">Add exclusion</button>
                 </fieldset>
 
                 <details ref="advanced" class="advanced-options">
@@ -296,7 +265,7 @@ h2 {
     font-weight: 600;
 }
 
-.field :is(input, textarea), .field-cell :is(input, textarea, select) {
+.field :is(input, textarea), .field-cell textarea {
     min-width: 0;
     padding: 0.6rem 0.75rem;
     border: 1px solid #8a9b8e;
@@ -351,28 +320,12 @@ h2 {
     vertical-align: top;
 }
 
-.exclusions-table th:first-child {
-    width: 30%;
-}
-
 .exclusions-table tbody tr {
     border-top: 1px solid #dce5dc;
 }
 
-.field-cell :is(select, textarea) {
+.exclusion-condition, .field-cell textarea {
     width: 100%;
-    box-sizing: border-box;
-}
-
-.days-limit {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-}
-
-.days-limit input {
-    width: 4.2rem;
     box-sizing: border-box;
 }
 
@@ -450,7 +403,7 @@ h2 {
     margin-top: 0.75rem;
 }
 
-.add-source {
+.add-exclusion, .add-source {
     margin-top: 0.7rem;
 }
 
@@ -459,32 +412,8 @@ h2 {
         grid-template-columns: minmax(0, 1fr);
     }
 
-    .exclusions-table :is(table, tbody) {
-        display: block;
-    }
-
-    .exclusions-table thead {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip-path: inset(50%);
-    }
-
-    .exclusions-table tbody tr {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) auto;
-        gap: 0.45rem;
-        padding: 0.65rem 0;
-    }
-
-    .exclusions-table td {
-        padding: 0;
-    }
-
-    .exclusion-condition {
-        grid-row: 2;
-        grid-column: 1 / -1;
+    .exclusions-table :is(th, td) {
+        padding-inline: 0.2rem;
     }
 }
 </style>
