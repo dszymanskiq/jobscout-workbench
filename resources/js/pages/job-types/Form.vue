@@ -28,7 +28,7 @@ const profileFields = [
     },
     {
         key: 'inclusion_examples', label: 'Examples to include',
-        hint: 'List job titles or responsibilities that are a good match.',
+        hint: 'Enter one example per line. Each example is an alternative (OR). Related roles can also qualify.',
         example: 'Backend PHP Developer\nBuild API integrations',
     },
 ] as const;
@@ -80,10 +80,10 @@ function submit() {
                         </div>
                         <div class="field">
                             <label for="criteria">What should we look for?</label>
-                            <span id="criteria-hint" class="field-hint">Describe the roles, must-have skills, and nice-to-haves in plain text.</span>
+                            <span id="criteria-hint" class="field-hint">Use “must” for requirements and “prefer” for nice-to-haves. All requirements apply together (AND). Use “or” for alternatives.</span>
                             <textarea
                                 id="criteria" v-model="form.criteria" rows="4" maxlength="25000"
-                                :placeholder="'Find PHP and Laravel roles that involve building APIs.\nPrefer experience with MySQL.'"
+                                :placeholder="'Must build APIs.\nMust use Laravel or Symfony.\nPrefer experience with MySQL.'"
                                 :aria-invalid="Boolean(form.errors.criteria)"
                                 :aria-describedby="form.errors.criteria ? 'criteria-hint criteria-error' : 'criteria-hint'"
                             />
