@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\JobTypeController;
 use App\Models\JobType;
 use Illuminate\Auth\Middleware\Authorize;
@@ -8,10 +9,10 @@ use Illuminate\Support\Facades\Route;
 Route::inertia('/login', 'auth/Login', ['appName' => config('app.name')])
     ->middleware('guest')->name('login');
 
-Route::inertia('/', 'Home', ['appName' => config('app.name')])
-    ->middleware('auth')->name('home');
-
 Route::middleware('auth')->group(function (): void {
+    Route::get('/', DashboardController::class)
+        ->can('viewAny', JobType::class)->name('home');
+
     Route::resource('job-types', JobTypeController::class)
         ->parameters(['job-types' => 'jobType'])
         ->only(['index', 'create', 'store', 'edit', 'update', 'destroy'])

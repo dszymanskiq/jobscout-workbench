@@ -1,0 +1,80 @@
+h1 {
+    margin: 0 0 1.5rem;
+    font-size: clamp(2rem, 5vw, 3rem);
+    letter-spacing: -0.045em;
+}
+
+.table-card {
+    overflow: auto;
+    border: 1px solid #d5dfd5;
+    border-radius: 0.75rem;
+    background: #fff;
+}
+
+.table-card:focus-visible {
+    outline: 2px solid #276741;
+    outline-offset: 2px;
+}
+
+table {
+    width: 100%;
+    min-width: 29rem;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+}
+
+th, td {
+    padding: 0.85rem clamp(0.65rem, 2vw, 1.25rem);
+    text-align: left;
+}
+
+thead {
+    color: #45554a;
+    background: #f5f7f3;
+    white-space: nowrap;
+}
+
+tbody tr {
+    border-top: 1px solid #dce5dc;
+}
+
+.job-type {
+    width: 100%;
+    min-width: 8rem;
+    overflow-wrap: anywhere;
+}
+
+.count {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.run-button {
+    min-height: 2.25rem;
+    padding: 0.4rem 0.7rem;
+    white-space: nowrap;
+}
+
+.run-button:disabled {
+    border-color: #d5dfd5;
+    color: #45554a;
+    background: #edf2eb;
+    cursor: not-allowed;
+    opacity: 1;
+}
+
+.empty-state {
+    padding-block: 1.25rem;
+    color: #45554a;
+}
+
+.empty-state a {
+    color: #234b36;
+    font-weight: 600;
+}
+
+.availability {
+    margin: 0.85rem 0 0;
+    color: #45554a;
+    font-size: 0.875rem;
+}
