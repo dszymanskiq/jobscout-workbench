@@ -13,10 +13,14 @@ class AuthenticationTest extends TestCase
 
     public function test_the_sign_in_page_is_an_inertia_page_for_guests(): void
     {
+        config(['app.name' => 'JobScout Test']);
+
         $this->withoutVite()
             ->get(route('login'))
             ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page->component('auth/Login'));
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('auth/Login')
+                ->where('appName', 'JobScout Test'));
 
         $this->get('/register')->assertNotFound();
         $this->post('/register')->assertNotFound();

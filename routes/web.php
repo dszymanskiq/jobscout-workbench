@@ -8,7 +8,7 @@ use App\Models\JobType;
 use Illuminate\Auth\Middleware\Authorize;
 use Illuminate\Support\Facades\Route;
 
-Route::inertia('/login', 'auth/Login', ['appName' => config('app.name')])
+Route::inertia('/login', 'auth/Login')
     ->middleware('guest')->name('login');
 
 Route::middleware('auth')->group(function (): void {
