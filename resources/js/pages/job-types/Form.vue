@@ -1,36 +1,50 @@
 <script setup lang="ts">
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import PanelLayout from '../../components/PanelLayout.vue';
-import type { JobTypeForm, KindOption } from './types';
+import type { JobTypeForm } from './types';
 
 const props = defineProps<{
     jobType: ({ id: number } & JobTypeForm) | null;
-    kinds: KindOption[];
     globalSources: { id: number; name: string; url: string }[];
 }>();
 
 const form = useForm<JobTypeForm>({
     name: props.jobType?.name ?? '',
-    kind: props.jobType?.kind ?? 'vacancy',
     criteria: props.jobType?.criteria ?? '',
     inclusion_examples: props.jobType?.inclusion_examples ?? '',
     exclusion_examples: props.jobType?.exclusion_examples ?? '',
     location_rules: props.jobType?.location_rules ?? '',
-    language_preferences: props.jobType?.language_preferences ?? '',
-    contract_preferences: props.jobType?.contract_preferences ?? '',
     verification_notes: props.jobType?.verification_notes ?? '',
     allow_other_websites: props.jobType?.allow_other_websites ?? false,
     sources: props.jobType?.sources.map(({ id, name, url, enabled }) => ({ id, name, url, enabled })) ?? [],
 });
 
 const fields = [
-    { key: 'criteria', label: 'Search criteria', rows: 4, wide: true },
-    { key: 'inclusion_examples', label: 'Examples to include', rows: 3 },
-    { key: 'exclusion_examples', label: 'Examples to exclude', rows: 3 },
-    { key: 'location_rules', label: 'Location and work mode', rows: 3 },
-    { key: 'language_preferences', label: 'Language preferences', rows: 3 },
-    { key: 'contract_preferences', label: 'Contract preferences', rows: 3 },
-    { key: 'verification_notes', label: 'What to verify', rows: 3 },
+    {
+        key: 'criteria', label: 'Search criteria', rows: 4, wide: true,
+        hint: 'Describe the work, required skills, and skills you would prefer.',
+        example: 'Build and maintain Laravel APIs.\nPrefer experience with MySQL.',
+    },
+    {
+        key: 'inclusion_examples', label: 'Examples to include', rows: 3, wide: false,
+        hint: 'List job titles or responsibilities that are a good match.',
+        example: 'Backend PHP Developer\nBuild API integrations',
+    },
+    {
+        key: 'exclusion_examples', label: 'Examples to exclude', rows: 3, wide: false,
+        hint: 'List job titles or responsibilities you want the search to skip.',
+        example: 'Frontend-only developer\nManagement roles without coding',
+    },
+    {
+        key: 'location_rules', label: 'Location and work mode', rows: 3, wide: false,
+        hint: 'Specify eligible locations and any limit on time in the office.',
+        example: 'Remote from Poland.\nHybrid in Warsaw up to one day a week.',
+    },
+    {
+        key: 'verification_notes', label: 'What to verify', rows: 3, wide: false,
+        hint: 'List facts to check in the posting or on the employer’s website.',
+        example: 'Confirm eligibility to work remotely from Poland.\nCheck the application deadline.',
+    },
 ] as const;
 
 function submit() {
@@ -56,33 +70,38 @@ function submit() {
 
                 <fieldset class="editor-card">
                     <legend>Search profile</legend>
+                    <p class="field-hint profile-hint">Only the name is required. Write in plain text, with one requirement or example per line.</p>
                     <div class="field-grid">
-                        <label class="field">
-                            <span>Name</span>
-                            <input v-model="form.name" type="text" maxlength="255" required :aria-invalid="Boolean(form.errors.name)">
-                            <span v-if="form.errors.name" class="field-error">{{ form.errors.name }}</span>
-                        </label>
-                        <label class="field">
-                            <span>Result type</span>
-                            <select v-model="form.kind" :aria-invalid="Boolean(form.errors.kind)">
-                                <option v-for="kind in kinds" :key="kind.value" :value="kind.value">{{ kind.label }}</option>
-                            </select>
-                            <span v-if="form.errors.kind" class="field-error">{{ form.errors.kind }}</span>
-                        </label>
-                        <label v-for="field in fields" :key="field.key" class="field" :class="{ 'field-wide': 'wide' in field }">
-                            <span>{{ field.label }}</span>
-                            <textarea v-model="form[field.key]" :rows="field.rows" maxlength="10000" :aria-invalid="Boolean(form.errors[field.key])" />
-                            <span v-if="form.errors[field.key]" class="field-error">{{ form.errors[field.key] }}</span>
-                        </label>
+                        <div class="field field-wide">
+                            <label for="job-type-name">Name</label>
+                            <span id="job-type-name-hint" class="field-hint">Give this search a short label for the job types list.</span>
+                            <input
+                                id="job-type-name" v-model="form.name" type="text" maxlength="255" required
+                                placeholder="Backend PHP developer" :aria-invalid="Boolean(form.errors.name)"
+                                :aria-describedby="form.errors.name ? 'job-type-name-hint job-type-name-error' : 'job-type-name-hint'"
+                            >
+                            <span v-if="form.errors.name" id="job-type-name-error" class="field-error">{{ form.errors.name }}</span>
+                        </div>
+                        <div v-for="field in fields" :key="field.key" class="field" :class="{ 'field-wide': field.wide }">
+                            <label :for="field.key">{{ field.label }}</label>
+                            <span :id="`${field.key}-hint`" class="field-hint">{{ field.hint }}</span>
+                            <textarea
+                                :id="field.key" v-model="form[field.key]" :rows="field.rows" maxlength="10000"
+                                :placeholder="field.example" :aria-invalid="Boolean(form.errors[field.key])"
+                                :aria-describedby="form.errors[field.key] ? `${field.key}-hint ${field.key}-error` : `${field.key}-hint`"
+                            />
+                            <span v-if="form.errors[field.key]" :id="`${field.key}-error`" class="field-error">{{ form.errors[field.key] }}</span>
+                        </div>
                     </div>
                 </fieldset>
 
                 <fieldset class="editor-card">
                     <legend>Search websites</legend>
                     <label class="checkbox-label">
-                        <input v-model="form.allow_other_websites" type="checkbox">
+                        <input v-model="form.allow_other_websites" type="checkbox" aria-describedby="broader-search-hint">
                         Allow search on other websites
                     </label>
+                    <p id="broader-search-hint" class="field-hint">Search beyond the global and additional sites listed here.</p>
                     <p v-if="form.errors.allow_other_websites" class="field-error">{{ form.errors.allow_other_websites }}</p>
 
                     <h2>Inherited global sites</h2>
@@ -94,7 +113,7 @@ function submit() {
                     <p v-else class="field-hint">No enabled global sites are configured.</p>
 
                     <h2>Additional sites</h2>
-                    <p v-if="!form.sources.length" class="field-hint">Sites added here apply to this job type.</p>
+                    <p class="field-hint additional-sites-hint">Add a site name and the full URL of its job listings or careers page.</p>
                     <p v-if="form.errors.sources" class="field-error">{{ form.errors.sources }}</p>
 
                     <fieldset v-for="(source, index) in form.sources" :key="source.id === null ? `new-${index}` : `saved-${source.id}`" class="source-row">
@@ -102,12 +121,12 @@ function submit() {
                         <div class="field-grid">
                             <label class="field">
                                 <span>Source name</span>
-                                <input v-model="source.name" type="text" maxlength="255" required :aria-invalid="Boolean(form.errors[`sources.${index}.name`])">
+                                <input v-model="source.name" type="text" maxlength="255" placeholder="Company careers" required :aria-invalid="Boolean(form.errors[`sources.${index}.name`])">
                                 <span v-if="form.errors[`sources.${index}.name`]" class="field-error">{{ form.errors[`sources.${index}.name`] }}</span>
                             </label>
                             <label class="field">
                                 <span>Source URL</span>
-                                <input v-model="source.url" type="url" maxlength="2048" placeholder="https://" required :aria-invalid="Boolean(form.errors[`sources.${index}.url`])">
+                                <input v-model="source.url" type="url" maxlength="2048" placeholder="https://example.com/careers" required :aria-invalid="Boolean(form.errors[`sources.${index}.url`])">
                                 <span v-if="form.errors[`sources.${index}.url`]" class="field-error">{{ form.errors[`sources.${index}.url`] }}</span>
                             </label>
                         </div>
@@ -191,7 +210,7 @@ h2 {
     font-weight: 600;
 }
 
-.field input, .field select, .field textarea {
+.field input, .field textarea {
     min-width: 0;
     padding: 0.6rem 0.75rem;
     border: 1px solid #8a9b8e;
@@ -200,6 +219,10 @@ h2 {
     background: #fff;
     font: inherit;
     font-weight: normal;
+}
+
+.field :is(input, textarea)::placeholder {
+    color: #607066;
 }
 
 .field textarea {
@@ -215,6 +238,16 @@ h2 {
     margin: 0;
     color: #45554a;
     font-size: 0.9rem;
+    font-weight: normal;
+}
+
+.profile-hint,
+.additional-sites-hint {
+    margin-bottom: 0.85rem;
+}
+
+#broader-search-hint {
+    margin: 0.4rem 0 0 1.55rem;
 }
 
 .inherited-list {

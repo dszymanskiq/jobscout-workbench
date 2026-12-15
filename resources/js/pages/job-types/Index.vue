@@ -2,12 +2,10 @@
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { ref } from 'vue';
 import PanelLayout from '../../components/PanelLayout.vue';
-import type { JobTypeKind, KindOption } from './types';
 
 type JobType = {
     id: number;
     name: string;
-    kind: JobTypeKind;
     sources_count: number;
     allow_other_websites: boolean;
     archived_at: string | null;
@@ -15,7 +13,6 @@ type JobType = {
 
 defineProps<{
     jobTypes: JobType[];
-    kinds: KindOption[];
 }>();
 
 const page = usePage();
@@ -56,7 +53,6 @@ function saveChange(path: string, data: { direction: 'up' | 'down' } | { archive
                         <tr v-for="(jobType, index) in jobTypes" :key="jobType.id">
                             <th scope="row">
                                 <span class="type-name">{{ jobType.name }}</span>
-                                <span class="row-detail">{{ kinds.find(kind => kind.value === jobType.kind)?.label }}</span>
                             </th>
                             <td>
                                 {{ jobType.allow_other_websites ? 'Other websites allowed' : 'Configured websites' }}

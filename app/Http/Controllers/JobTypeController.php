@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\JobTypeKind;
 use App\Http\Requests\SaveJobTypeRequest;
 use App\Models\JobSource;
 use App\Models\JobType;
@@ -19,9 +18,8 @@ class JobTypeController extends Controller
     {
         return Inertia::render('job-types/Index', [
             'jobTypes' => JobType::query()->inDisplayOrder()
-                ->select('id', 'name', 'kind', 'allow_other_websites', 'archived_at')
+                ->select('id', 'name', 'allow_other_websites', 'archived_at')
                 ->withCount('sources')->get(),
-            'kinds' => $this->kinds(),
         ]);
     }
 
@@ -126,17 +124,8 @@ class JobTypeController extends Controller
     {
         return Inertia::render('job-types/Form', [
             'jobType' => $jobType,
-            'kinds' => $this->kinds(),
             'globalSources' => JobSource::query()->global()->where('enabled', true)
                 ->orderBy('name')->get(['id', 'name', 'url']),
         ]);
-    }
-
-    private function kinds(): array
-    {
-        return array_map(fn (JobTypeKind $kind): array => [
-            'value' => $kind->value,
-            'label' => $kind->label(),
-        ], JobTypeKind::cases());
     }
 }

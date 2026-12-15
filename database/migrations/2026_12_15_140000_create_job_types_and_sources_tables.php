@@ -11,13 +11,10 @@ return new class extends Migration
         Schema::create('job_types', function (Blueprint $table): void {
             $table->id();
             $table->string('name');
-            $table->string('kind');
             $table->text('criteria')->nullable();
             $table->text('inclusion_examples')->nullable();
             $table->text('exclusion_examples')->nullable();
             $table->text('location_rules')->nullable();
-            $table->text('language_preferences')->nullable();
-            $table->text('contract_preferences')->nullable();
             $table->text('verification_notes')->nullable();
             $table->boolean('allow_other_websites')->default(false);
             $table->unsignedBigInteger('sort_order')->nullable();

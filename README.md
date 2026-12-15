@@ -39,7 +39,7 @@ The seed is disabled by default. When enabled, it creates one account in an empt
 
 ## Set up job types
 
-Open **Job types** in the panel to define the kinds of work or recruiting contacts you want to find. Set the search criteria, location and eligibility rules, additional sites, and website scope for each type.
+Open **Job types** in the panel to define the roles you want to find. Set the search criteria, location and work mode, additional sites, and website scope for each type. The form accepts plain text and shows examples for each field.
 
 ## Checks
 
