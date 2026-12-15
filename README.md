@@ -12,6 +12,7 @@ composer install
 ./vendor/bin/sail up -d --wait
 ./vendor/bin/sail artisan key:generate
 ./vendor/bin/sail artisan migrate
+./vendor/bin/sail artisan app:create-owner
 ./vendor/bin/sail npm ci
 ./vendor/bin/sail npm run dev
 ```
@@ -25,7 +26,9 @@ docker run --rm --user "$(id -u):$(id -g)" \
   laravelsail/php84-composer:latest composer install --no-interaction
 ```
 
-Open [JobScout Workbench](http://localhost:8087). Leave Vite running while you edit the frontend for hot reload. To serve compiled assets instead, stop Vite and run `./vendor/bin/sail npm run build`.
+Run `app:create-owner` once and enter the name, email address, and password when prompted. Then open [JobScout Workbench](http://localhost:8087) and sign in with those credentials. Account creation requires shell access to the application.
+
+Leave Vite running while you edit the frontend for hot reload. To serve compiled assets instead, stop Vite and run `./vendor/bin/sail npm run build`.
 
 Laravel reaches MySQL at `mysql:3306` over the Compose network. MySQL uses a named volume and has no published host port. To change the local app port, update both `APP_PORT` and `APP_URL` in `.env`. Set `VITE_PORT` there if another project is already using 5173. Start or recreate the app container after changing either port.
 
