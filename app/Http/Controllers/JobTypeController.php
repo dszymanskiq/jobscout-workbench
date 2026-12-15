@@ -2,11 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\ArchiveJobTypeRequest;
+use App\Http\Requests\MoveJobTypeRequest;
 use App\Http\Requests\SaveJobTypeRequest;
+use App\Http\Resources\JobSourceResource;
+use App\Http\Resources\JobTypeResource;
+use App\Http\Responses\JobTypeRedirectResponse;
 use App\Models\JobSource;
 use App\Models\JobType;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -16,10 +19,12 @@ class JobTypeController extends Controller
 {
     public function index(): Response
     {
+        $jobTypes = JobType::query()->inDisplayOrder()
+            ->select('id', 'name', 'allow_other_websites', 'archived_at')
+            ->withCount('sources')->get();
+
         return Inertia::render('job-types/Index', [
-            'jobTypes' => JobType::query()->inDisplayOrder()
-                ->select('id', 'name', 'allow_other_websites', 'archived_at')
-                ->withCount('sources')->get(),
+            'jobTypes' => JobTypeResource::collection($jobTypes)->resolve(),
         ]);
     }
 
@@ -33,27 +38,23 @@ class JobTypeController extends Controller
         return $this->form($jobType->load(['sources' => fn ($query) => $query->orderBy('id')]));
     }
 
-    public function store(SaveJobTypeRequest $request): RedirectResponse
+    public function store(SaveJobTypeRequest $request): JobTypeRedirectResponse
     {
         $this->save(new JobType, $request->validated());
 
-        Inertia::flash('status', 'Job type created.');
-
-        return to_route('job-types.index');
+        return new JobTypeRedirectResponse('Job type created.');
     }
 
-    public function update(SaveJobTypeRequest $request, JobType $jobType): RedirectResponse
+    public function update(SaveJobTypeRequest $request, JobType $jobType): JobTypeRedirectResponse
     {
         $this->save($jobType, $request->validated());
 
-        Inertia::flash('status', 'Job type updated.');
-
-        return to_route('job-types.index');
+        return new JobTypeRedirectResponse('Job type updated.');
     }
 
-    public function move(Request $request, JobType $jobType): RedirectResponse
+    public function move(MoveJobTypeRequest $request, JobType $jobType): JobTypeRedirectResponse
     {
-        $direction = $request->validate(['direction' => ['required', 'in:up,down']])['direction'];
+        $direction = $request->validated('direction');
 
         DB::transaction(function () use ($jobType, $direction): void {
             $types = JobType::query()->inDisplayOrder()->lockForUpdate()->get();
@@ -75,21 +76,16 @@ class JobTypeController extends Controller
             $neighbor->update(['sort_order' => $position]);
         }, attempts: 3);
 
-        Inertia::flash('status', 'Order saved.');
-
-        return to_route('job-types.index');
+        return new JobTypeRedirectResponse('Order saved.');
     }
 
-    public function archive(Request $request, JobType $jobType): RedirectResponse
+    public function archive(ArchiveJobTypeRequest $request, JobType $jobType): JobTypeRedirectResponse
     {
-        $request->validate(['archived' => ['required', 'boolean']]);
         $archived = $request->boolean('archived');
 
         $jobType->update(['archived_at' => $archived ? ($jobType->archived_at ?? now()) : null]);
 
-        Inertia::flash('status', $archived ? 'Job type archived.' : 'Job type restored.');
-
-        return to_route('job-types.index');
+        return new JobTypeRedirectResponse($archived ? 'Job type archived.' : 'Job type restored.');
     }
 
     private function save(JobType $jobType, array $attributes): void
@@ -122,10 +118,12 @@ class JobTypeController extends Controller
 
     private function form(?JobType $jobType): Response
     {
+        $globalSources = JobSource::query()->global()->where('enabled', true)
+            ->orderBy('name')->get(['id', 'name', 'url']);
+
         return Inertia::render('job-types/Form', [
-            'jobType' => $jobType,
-            'globalSources' => JobSource::query()->global()->where('enabled', true)
-                ->orderBy('name')->get(['id', 'name', 'url']),
+            'jobType' => $jobType === null ? null : JobTypeResource::make($jobType)->resolve(),
+            'globalSources' => JobSourceResource::collection($globalSources)->resolve(),
         ]);
     }
 }

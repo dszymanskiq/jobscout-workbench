@@ -5,8 +5,10 @@ namespace Tests\Feature;
 use App\Models\JobSource;
 use App\Models\JobType;
 use App\Models\User;
+use App\Policies\JobTypePolicy;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
+use Mockery\MockInterface;
 use Tests\TestCase;
 
 class JobTypeManagementTest extends TestCase
@@ -23,6 +25,31 @@ class JobTypeManagementTest extends TestCase
         $this->patch(route('job-types.archive', $type), ['archived' => true])->assertRedirectToRoute('login');
 
         $this->assertNull($type->refresh()->archived_at);
+    }
+
+    public function test_all_job_type_routes_enforce_the_policy(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $type = JobType::query()->create(['name' => 'Private search']);
+
+        $this->mock(JobTypePolicy::class, function (MockInterface $policy): void {
+            $policy->shouldReceive('viewAny')->once()->andReturn(false);
+            $policy->shouldReceive('create')->twice()->andReturn(false);
+            $policy->shouldReceive('update')->times(4)->andReturn(false);
+        });
+
+        $this->get(route('job-types.index'))->assertForbidden();
+        $this->get(route('job-types.create'))->assertForbidden();
+        $this->post(route('job-types.store'), ['name' => 'New search'])->assertForbidden();
+        $this->get(route('job-types.edit', $type))->assertForbidden();
+        $this->put(route('job-types.update', $type), ['name' => 'Attempted update'])->assertForbidden();
+        $this->patch(route('job-types.move', $type), ['direction' => 'down'])->assertForbidden();
+        $this->patch(route('job-types.archive', $type), ['archived' => true])->assertForbidden();
+
+        $type->refresh();
+        $this->assertSame('Private search', $type->name);
+        $this->assertNull($type->archived_at);
+        $this->assertDatabaseCount('job_types', 1);
     }
 
     public function test_the_owner_can_create_and_edit_a_type_with_its_own_sources(): void
@@ -55,8 +82,10 @@ class JobTypeManagementTest extends TestCase
                 'Requires more than 3 on-site days per week.',
             ])
             ->where('jobType.location_rules', 'Remote from Poland')
-            ->missing('jobType.verification_notes')
-            ->has('jobType.sources', 2));
+            ->missing('jobType.sort_order')
+            ->has('jobType.sources', 2)
+            ->where('jobType.sources.0.enabled', true)
+            ->missing('jobType.sources.0.job_type_id'));
 
         $this->put(route('job-types.update', $type), [
             'name' => 'Workflow automation',
@@ -186,6 +215,24 @@ class JobTypeManagementTest extends TestCase
         $this->patch(route('job-types.archive', $second), ['archived' => false])->assertRedirectToRoute('job-types.index');
 
         $this->assertNull($second->refresh()->archived_at);
+    }
+
+    public function test_invalid_move_and_archive_requests_leave_the_type_untouched(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $type = JobType::query()->create(['name' => 'First']);
+        JobType::query()->create(['name' => 'Second']);
+
+        $this->from(route('job-types.index'))
+            ->patch(route('job-types.move', $type), ['direction' => 'sideways'])
+            ->assertSessionHasErrors('direction');
+        $this->from(route('job-types.index'))
+            ->patch(route('job-types.archive', $type), ['archived' => 'unknown'])
+            ->assertSessionHasErrors('archived');
+
+        $type->refresh();
+        $this->assertNull($type->sort_order);
+        $this->assertNull($type->archived_at);
     }
 
     public function test_database_seeding_leaves_job_types_for_the_owner_to_define(): void
