@@ -11,19 +11,12 @@ body {
 
 .home {
     display: grid;
-    position: relative;
-    min-height: 100svh;
+    min-height: 75svh;
     align-content: center;
     max-width: 62rem;
     margin: 0 auto;
     padding: 2rem clamp(1.5rem, 6vw, 5rem);
     box-sizing: border-box;
-}
-
-.home-session {
-    position: absolute;
-    inset-block-start: 1.5rem;
-    inset-inline-end: clamp(1.5rem, 6vw, 5rem);
 }
 
 .home h1 {
@@ -105,22 +98,37 @@ body {
 }
 
 .button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     min-height: 2.75rem;
     padding: 0.55rem 0.9rem;
     border: 1px solid #8a9b8e;
     border-radius: 0.4rem;
+    box-sizing: border-box;
     color: #17241d;
     background: #fff;
     font: inherit;
     font-weight: 600;
+    text-decoration: none;
     cursor: pointer;
 }
 
 .button-primary {
-    width: 100%;
     border-color: #234b36;
     color: #fff;
     background: #234b36;
+}
+
+.sign-in-panel .button-primary {
+    width: 100%;
+}
+
+.panel-content {
+    max-width: 76rem;
+    margin: 0 auto;
+    padding: clamp(1.5rem, 4vw, 3rem) clamp(1rem, 4vw, 2.5rem);
+    box-sizing: border-box;
 }
 
 .button:disabled {

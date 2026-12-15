@@ -37,6 +37,12 @@ Set `SEED_TEST_USER=true`, `SEED_TEST_USER_EMAIL`, and `SEED_TEST_USER_PASSWORD`
 
 The seed is disabled by default. When enabled, it creates one account in an empty users table. Re-running it preserves any existing account and its password.
 
+## Set up job types
+
+Open **Job types** to name a search. Add a **Search description** if the name needs more context. Use plain text to describe the roles or duties you’re looking for, with examples if helpful.
+
+Enter one location option per line. A vacancy must match at least one option and meet all the conditions on that line. Add one custom exclusion per row. An example rule is “Requires more than three on-site days per week.” Use **Advanced options** to configure website scope.
+
 ## Checks
 
 ```sh
