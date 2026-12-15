@@ -1,7 +1,7 @@
 <?php
 
 use App\Http\Controllers\DashboardController;
-use App\Http\Controllers\JobSiteController;
+use App\Http\Controllers\JobSourceController;
 use App\Http\Controllers\JobTypeController;
 use App\Models\JobSource;
 use App\Models\JobType;
@@ -15,12 +15,12 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/', DashboardController::class)
         ->can('viewAny', JobType::class)->name('home');
 
-    Route::resource('job-sites', JobSiteController::class)
-        ->parameters(['job-sites' => 'jobSite'])
+    Route::resource('job-sources', JobSourceController::class)
+        ->parameters(['job-sources' => 'jobSource'])
         ->only(['index', 'create', 'store', 'edit', 'update'])
         ->middlewareFor('index', Authorize::using('viewAny', JobSource::class))
         ->middlewareFor(['create', 'store'], Authorize::using('create', JobSource::class))
-        ->middlewareFor(['edit', 'update'], Authorize::using('update', 'jobSite'));
+        ->middlewareFor(['edit', 'update'], Authorize::using('update', 'jobSource'));
 
     Route::resource('job-types', JobTypeController::class)
         ->parameters(['job-types' => 'jobType'])

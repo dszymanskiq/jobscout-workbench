@@ -59,7 +59,7 @@ function saveChange(method: 'patch' | 'delete', path: string, data?: { direction
                             </th>
                             <td>
                                 {{ jobType.allow_other_websites ? 'Other websites allowed' : 'Configured websites' }}
-                                <span class="row-detail">{{ jobType.sources_count }} additional {{ jobType.sources_count === 1 ? 'site' : 'sites' }}</span>
+                                <span class="row-detail">{{ jobType.sources_count }} additional {{ jobType.sources_count === 1 ? 'source' : 'sources' }}</span>
                             </td>
                             <td><span class="type-status">{{ jobType.deleted_at ? 'Deleted' : 'Active' }}</span></td>
                             <td>

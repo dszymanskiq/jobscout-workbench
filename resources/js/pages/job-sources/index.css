@@ -67,7 +67,7 @@ tbody tr {
 }
 
 th[scope='row'],
-.site-url {
+.source-url {
     overflow-wrap: anywhere;
 }
 
@@ -78,7 +78,7 @@ th[scope='row'],
     color: #45554a;
 }
 
-.site-status {
+.source-status {
     padding: 0.15rem 0.45rem;
     border-radius: 0.3rem;
     background: #edf2eb;

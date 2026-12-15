@@ -130,23 +130,23 @@ function submit() {
                                 <input v-model="form.allow_other_websites" type="checkbox" aria-describedby="broader-search-hint">
                                 Allow search on other websites
                             </label>
-                            <p id="broader-search-hint" class="field-hint">Search beyond the global and additional sites listed here.</p>
+                            <p id="broader-search-hint" class="field-hint">Search beyond the global and additional sources listed here.</p>
                             <p v-if="form.errors.allow_other_websites" class="field-error">{{ form.errors.allow_other_websites }}</p>
 
-                            <h2>Inherited global sites</h2>
+                            <h2>Inherited global sources</h2>
                             <ul v-if="globalSources.length" class="inherited-list">
                                 <li v-for="source in globalSources" :key="source.id">
                                     <strong>{{ source.name }}</strong> <span>{{ source.url }}</span>
                                 </li>
                             </ul>
-                            <p v-else class="field-hint">Enable shared sources in <Link href="/job-sites">Job sites</Link>.</p>
+                            <p v-else class="field-hint">Enable shared sources in <Link href="/job-sources">Job sources</Link>.</p>
 
-                            <h2>Additional sites</h2>
-                            <p class="field-hint additional-sites-hint">Add a site name and the full URL of its job listings or careers page.</p>
+                            <h2>Additional sources</h2>
+                            <p class="field-hint additional-sources-hint">Add a source name and the full URL of its job listings or careers page.</p>
                             <p v-if="form.errors.sources" class="field-error">{{ form.errors.sources }}</p>
 
                             <fieldset v-for="(source, index) in form.sources" :key="source.id === null ? `new-${index}` : `saved-${source.id}`" class="source-row">
-                                <legend class="source-legend">Site {{ index + 1 }}</legend>
+                                <legend class="source-legend">Source {{ index + 1 }}</legend>
                                 <div class="field-grid">
                                     <label class="field">
                                         <span>Source name</span>
@@ -162,11 +162,11 @@ function submit() {
                                 <p v-if="form.errors[`sources.${index}.id`]" class="field-error">{{ form.errors[`sources.${index}.id`] }}</p>
                                 <div class="source-actions">
                                     <label class="checkbox-label"><input v-model="source.enabled" type="checkbox"> Enabled</label>
-                                    <button type="button" class="button" @click="form.sources.splice(index, 1)">Remove site</button>
+                                    <button type="button" class="button" @click="form.sources.splice(index, 1)">Remove source</button>
                                 </div>
                             </fieldset>
 
-                            <button type="button" class="button add-source" @click="form.sources.push({ id: null, name: '', url: '', enabled: true })">Add site</button>
+                            <button type="button" class="button add-source" @click="form.sources.push({ id: null, name: '', url: '', enabled: true })">Add source</button>
                         </fieldset>
                     </div>
                 </details>

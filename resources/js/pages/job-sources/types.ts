@@ -1,4 +1,4 @@
-export type JobSite = {
+export type JobSource = {
     id: number;
     name: string;
     url: string;
