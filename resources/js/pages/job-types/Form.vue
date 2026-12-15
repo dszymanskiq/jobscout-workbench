@@ -23,8 +23,8 @@ const form = useForm<JobTypeForm>({
 const profileFields = [
     {
         key: 'location_rules', label: 'Accepted locations',
-        hint: 'List the cities or regions you accept and where remote work can be based.',
-        example: 'Within 30 km of Warsaw\nRemote from Poland',
+        hint: 'Enter one option per line. A job must match at least one option (OR) and all conditions on that line (AND).',
+        example: 'Hybrid in Warsaw, at most 2 office days per week\nFully remote from Poland',
     },
     {
         key: 'inclusion_examples', label: 'Examples to include',
