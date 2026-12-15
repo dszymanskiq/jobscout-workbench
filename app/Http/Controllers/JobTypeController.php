@@ -7,9 +7,9 @@ use App\Http\Requests\MoveJobTypeRequest;
 use App\Http\Requests\SaveJobTypeRequest;
 use App\Http\Resources\JobSourceResource;
 use App\Http\Resources\JobTypeResource;
-use App\Http\Responses\JobTypeRedirectResponse;
 use App\Models\JobSource;
 use App\Models\JobType;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -38,21 +38,25 @@ class JobTypeController extends Controller
         return $this->form($jobType->load(['sources' => fn ($query) => $query->orderBy('id')]));
     }
 
-    public function store(SaveJobTypeRequest $request): JobTypeRedirectResponse
+    public function store(SaveJobTypeRequest $request): RedirectResponse
     {
         $this->save(new JobType, $request->validated());
 
-        return new JobTypeRedirectResponse('Job type created.');
+        Inertia::flash('status', 'Job type created.');
+
+        return to_route('job-types.index');
     }
 
-    public function update(SaveJobTypeRequest $request, JobType $jobType): JobTypeRedirectResponse
+    public function update(SaveJobTypeRequest $request, JobType $jobType): RedirectResponse
     {
         $this->save($jobType, $request->validated());
 
-        return new JobTypeRedirectResponse('Job type updated.');
+        Inertia::flash('status', 'Job type updated.');
+
+        return to_route('job-types.index');
     }
 
-    public function move(MoveJobTypeRequest $request, JobType $jobType): JobTypeRedirectResponse
+    public function move(MoveJobTypeRequest $request, JobType $jobType): RedirectResponse
     {
         $direction = $request->validated('direction');
 
@@ -76,16 +80,20 @@ class JobTypeController extends Controller
             $neighbor->update(['sort_order' => $position]);
         }, attempts: 3);
 
-        return new JobTypeRedirectResponse('Order saved.');
+        Inertia::flash('status', 'Order saved.');
+
+        return to_route('job-types.index');
     }
 
-    public function archive(ArchiveJobTypeRequest $request, JobType $jobType): JobTypeRedirectResponse
+    public function archive(ArchiveJobTypeRequest $request, JobType $jobType): RedirectResponse
     {
         $archived = $request->boolean('archived');
 
         $jobType->update(['archived_at' => $archived ? ($jobType->archived_at ?? now()) : null]);
 
-        return new JobTypeRedirectResponse($archived ? 'Job type archived.' : 'Job type restored.');
+        Inertia::flash('status', $archived ? 'Job type archived.' : 'Job type restored.');
+
+        return to_route('job-types.index');
     }
 
     private function save(JobType $jobType, array $attributes): void
