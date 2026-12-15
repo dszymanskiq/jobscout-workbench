@@ -37,6 +37,10 @@ Set `SEED_TEST_USER=true`, `SEED_TEST_USER_EMAIL`, and `SEED_TEST_USER_PASSWORD`
 
 The seed is disabled by default. When enabled, it creates one account in an empty users table. Re-running it preserves any existing account and its password.
 
+## Set up job types
+
+Open **Job types** in the panel to create and manage your search profiles. You can optionally load the 11 starter profiles with `./vendor/bin/sail artisan db:seed --class=JobTypeSeeder`. Running it again preserves edits and archived profiles. Set the location and eligibility rules for your own search in the panel.
+
 ## Checks
 
 ```sh
