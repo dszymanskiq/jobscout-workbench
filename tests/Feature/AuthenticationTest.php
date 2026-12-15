@@ -29,7 +29,7 @@ class AuthenticationTest extends TestCase
 
         $this->get($intended)->assertRedirectToRoute('login');
 
-        $this->post(route('login'), ['email' => 'OWNER@example.test', 'password' => 'password'])
+        $this->post(route('login.store'), ['email' => 'OWNER@example.test', 'password' => 'password'])
             ->assertRedirect($intended);
 
         $this->assertAuthenticatedAs($owner);
@@ -41,9 +41,19 @@ class AuthenticationTest extends TestCase
         $owner = User::factory()->create();
 
         $this->from(route('login'))
-            ->post(route('login'), ['email' => $owner->email, 'password' => 'wrong-password'])
+            ->post(route('login.store'), ['email' => $owner->email, 'password' => 'wrong-password'])
             ->assertRedirectToRoute('login')
             ->assertSessionHasErrors(['email' => __('auth.failed')]);
+
+        $this->assertGuest();
+    }
+
+    public function test_sign_in_validates_email_and_password_length(): void
+    {
+        $this->from(route('login'))
+            ->post(route('login.store'), ['email' => 'invalid-email', 'password' => str_repeat('a', 73)])
+            ->assertRedirectToRoute('login')
+            ->assertSessionHasErrors(['email', 'password']);
 
         $this->assertGuest();
     }
@@ -55,11 +65,11 @@ class AuthenticationTest extends TestCase
 
         for ($attempt = 0; $attempt < 5; $attempt++) {
             $this->from(route('login'))
-                ->post(route('login'), ['email' => $owner->email, 'password' => 'wrong-password'])
+                ->post(route('login.store'), ['email' => $owner->email, 'password' => 'wrong-password'])
                 ->assertSessionHasErrors(['email' => __('auth.failed')]);
         }
 
-        $this->post(route('login'), ['email' => $owner->email, 'password' => 'password'])
+        $this->post(route('login.store'), ['email' => $owner->email, 'password' => 'password'])
             ->assertRedirectToRoute('login')
             ->assertSessionHasErrors(['email' => __('auth.throttle', ['seconds' => 60])]);
 
@@ -67,7 +77,7 @@ class AuthenticationTest extends TestCase
 
         $this->travel(61)->seconds();
 
-        $this->post(route('login'), ['email' => $owner->email, 'password' => 'password'])
+        $this->post(route('login.store'), ['email' => $owner->email, 'password' => 'password'])
             ->assertRedirectToRoute('home');
         $this->assertAuthenticatedAs($owner);
     }

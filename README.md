@@ -31,6 +31,8 @@ Laravel reaches MySQL at `mysql:3306` over the Compose network. MySQL uses a nam
 
 ## Seed a test user
 
+Laravel Fortify handles authentication. The sign-in page uses Inertia and Vue, and accounts are provisioned through the database seed.
+
 Set `SEED_TEST_USER=true`, `SEED_TEST_USER_EMAIL`, and `SEED_TEST_USER_PASSWORD` in your local `.env`. You can also set `SEED_TEST_USER_NAME` to change the display name. Then run `./vendor/bin/sail artisan db:seed` and sign in with the email and password you set.
 
 The seed is disabled by default. When enabled, it creates one account in an empty users table. Re-running it preserves any existing account and its password.
