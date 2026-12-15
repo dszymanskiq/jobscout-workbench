@@ -6,7 +6,6 @@ use App\Enums\JobTypeKind;
 use App\Models\JobSource;
 use App\Models\JobType;
 use App\Models\User;
-use Database\Seeders\JobTypeSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
@@ -146,18 +145,12 @@ class JobTypeManagementTest extends TestCase
         $this->assertNull($second->refresh()->archived_at);
     }
 
-    public function test_starter_profiles_can_be_seeded_again_without_overwriting_edits(): void
+    public function test_database_seeding_leaves_job_types_for_the_owner_to_define(): void
     {
-        $this->seed(JobTypeSeeder::class);
+        config(['seeding.test_user.enabled' => false]);
 
-        $contact = JobType::query()->where('starter_key', '11')->sole();
-        $this->assertSame(JobTypeKind::Contact, $contact->kind);
-        $contact->update(['name' => 'My saved recruiting contacts', 'archived_at' => now()]);
+        $this->seed();
 
-        $this->seed(JobTypeSeeder::class);
-
-        $this->assertDatabaseCount('job_types', 11);
-        $this->assertSame('My saved recruiting contacts', $contact->refresh()->name);
-        $this->assertNotNull($contact->archived_at);
+        $this->assertDatabaseCount('job_types', 0);
     }
 }

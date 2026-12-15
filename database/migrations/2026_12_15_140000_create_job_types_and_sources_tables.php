@@ -10,7 +10,6 @@ return new class extends Migration
     {
         Schema::create('job_types', function (Blueprint $table): void {
             $table->id();
-            $table->string('starter_key')->nullable()->unique();
             $table->string('name');
             $table->string('kind');
             $table->text('criteria')->nullable();

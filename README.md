@@ -39,7 +39,7 @@ The seed is disabled by default. When enabled, it creates one account in an empt
 
 ## Set up job types
 
-Open **Job types** in the panel to create and manage your search profiles. You can optionally load the 11 starter profiles with `./vendor/bin/sail artisan db:seed --class=JobTypeSeeder`. Running it again preserves edits and archived profiles. Set the location and eligibility rules for your own search in the panel.
+Open **Job types** in the panel to define the kinds of work or recruiting contacts you want to find. Set the search criteria, location and eligibility rules, additional sites, and website scope for each type.
 
 ## Checks
 
