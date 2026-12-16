@@ -67,7 +67,7 @@ class JobSearchTest extends TestCase
                 ->andReturn($this->page($base.$slug, [
                     '@type' => 'JobPosting',
                     'title' => 'Developer',
-                    'description' => 'Build Laravel applications',
+                    'description' => '<p>Build Laravel&nbsp;applications.</p><p>Maintain APIs &amp; integrations.<br>Review code.</p>',
                     'hiringOrganization' => ['name' => 'Employer'],
                     'validThrough' => $slug === 'expired' ? now()->subDay()->toDateString() : now()->addDay()->toDateString(),
                 ], match ($slug) {
@@ -88,6 +88,7 @@ class JobSearchTest extends TestCase
         $job->handle(new JobSearch($web, $agent));
 
         $this->assertSame([$base.'offer?id=1', $base.'offer?id=2'], $run->offers()->orderBy('id')->pluck('listing_url')->all());
+        $this->assertSame('Build Laravel applications. Maintain APIs & integrations. Review code.', $run->offers()->first()->evidence['description']);
         $this->assertSame('limit_reached', $run->refresh()->finish_reason);
         $this->assertSame(1, $run->coverage[0]['duplicates']);
         $this->assertSame(1, $run->coverage[0]['unverified']);

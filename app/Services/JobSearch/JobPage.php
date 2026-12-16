@@ -205,8 +205,14 @@ class JobPage
             return '';
         }
 
-        $text = preg_replace('~</(?:p|li|div|h[1-6])>|<br\s*/?>~i', ' ', $value);
+        $text = Str::of($value)
+            ->replaceMatches('~</(?:p|li|div|h[1-6])>|<br\s*/?>~i', ' ')
+            ->stripTags()
+            ->value();
 
-        return Str::limit(Str::squish(html_entity_decode(strip_tags($text), ENT_QUOTES | ENT_HTML5)), $length, '');
+        return Str::of(html_entity_decode($text, ENT_QUOTES | ENT_HTML5))
+            ->squish()
+            ->limit($length, '')
+            ->value();
     }
 }
