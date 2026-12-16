@@ -22,7 +22,13 @@ class JobSearchAgentTest extends TestCase
         ]);
         $run = new JobSearchRun([
             'agent' => $agent,
-            'profile' => ['name' => 'Development', 'allow_other_websites' => false],
+            'profile' => [
+                'name' => 'Backend development',
+                'criteria' => 'PHP and API development',
+                'location_rules' => 'Remote from Poland',
+                'exclusions' => ['Office only'],
+                'allow_other_websites' => false,
+            ],
             'sources' => [[
                 'name' => 'Job board',
                 'url' => 'https://board.example/jobs',
@@ -35,13 +41,14 @@ class JobSearchAgentTest extends TestCase
         ];
         $output = json_encode($report);
 
-        Process::fake(function (PendingProcess $process) use ($agent, $output) {
+        Process::fake(function (PendingProcess $process) use ($agent, $output, $run) {
             $prompt = $process->input ?? $process->command[array_key_last($process->command)];
             $instructions = json_decode(str($prompt)->afterLast("\n\n")->value(), true);
             $this->assertStringContainsString("Follow the source's pagination", $prompt);
             $this->assertStringContainsString('Stay on the configured sites', $prompt);
             $this->assertSame('https://board.example/jobs?category=php', $instructions['sources'][0]['starting_url']);
-            $this->assertFalse($instructions['profile']['allow_other_websites']);
+            $this->assertStringContainsString('job type named in job_type.name', $prompt);
+            $this->assertSame($run->profile, $instructions['job_type']);
             $this->assertSame(3, $instructions['max_offers']);
             $this->assertSame(['https://board.example/jobs/1'], $instructions['previously_saved_urls']);
 
