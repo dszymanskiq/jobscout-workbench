@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\CodingAgent;
+use App\Models\JobSearchRun;
 use App\Services\JobSearch\JobSearchAgent;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\File;
@@ -13,30 +14,61 @@ use Tests\TestCase;
 class JobSearchAgentTest extends TestCase
 {
     #[DataProvider('agents')]
-    public function test_selected_agent_uses_its_cli_and_returns_structured_decisions(CodingAgent $agent, string $command): void
+    public function test_selected_agent_gets_the_configured_pages_and_search_instructions(CodingAgent $agent, string $command): void
     {
-        config(['search.executables.'.$agent->value => PHP_BINARY]);
-
-        $decisions = [['id' => 0, 'result' => 'match', 'reason' => '<b>Laravel</b>&nbsp;duties fit.']];
-        $output = json_encode(['decisions' => $decisions]);
+        config([
+            'search.executables.'.$agent->value => PHP_BINARY,
+            'search.browser_executable' => '/worker/playwright-mcp',
+        ]);
+        $run = new JobSearchRun([
+            'agent' => $agent,
+            'profile' => ['name' => 'Development', 'allow_other_websites' => false],
+            'sources' => [[
+                'name' => 'Job board',
+                'url' => 'https://board.example/jobs',
+                'search_url' => 'https://board.example/jobs?category=php',
+            ]],
+        ]);
+        $report = [
+            'offers' => [['url' => 'https://board.example/jobs/2', 'title' => 'Developer']],
+            'sources' => [['source' => 0, 'status' => 'exhausted']],
+        ];
+        $output = json_encode($report);
 
         Process::fake(function (PendingProcess $process) use ($agent, $output) {
+            $prompt = $process->input ?? $process->command[array_key_last($process->command)];
+            $instructions = json_decode(str($prompt)->afterLast("\n\n")->value(), true);
+            $this->assertStringContainsString("Follow the source's pagination", $prompt);
+            $this->assertStringContainsString('Stay on the configured sites', $prompt);
+            $this->assertSame('https://board.example/jobs?category=php', $instructions['sources'][0]['starting_url']);
+            $this->assertFalse($instructions['profile']['allow_other_websites']);
+            $this->assertSame(3, $instructions['max_offers']);
+            $this->assertSame(['https://board.example/jobs/1'], $instructions['previously_saved_urls']);
+
             if ($agent === CodingAgent::Codex) {
+                $this->assertContains('web_search="disabled"', $process->command);
+                $this->assertStringContainsString('command="/worker/playwright-mcp"', implode(' ', $process->command));
+                $this->assertStringContainsString('browser_click', implode(' ', $process->command));
                 File::put($process->path.'/result.json', $output);
 
                 return '';
             }
 
-            return $agent === CodingAgent::OpenCode
-                ? json_encode(['type' => 'text', 'part' => ['text' => $output]])
-                : $output;
+            if ($agent === CodingAgent::Hermes) {
+                $this->assertContains('browser', $process->command);
+
+                return $output;
+            }
+
+            $config = json_decode($process->environment['OPENCODE_CONFIG_CONTENT'], true);
+            $this->assertSame('allow', $config['permission']['webfetch']);
+
+            return json_encode(['type' => 'text', 'part' => ['text' => $output]]);
         });
 
-        $result = (new JobSearchAgent)->assess($agent, ['name' => 'Development'], [
-            ['title' => 'Developer', 'description' => 'Build Laravel applications'],
-        ], microtime(true) + 10);
+        $result = (new JobSearchAgent)->search($run, ['https://board.example/jobs/1'], 3, microtime(true) + 60);
 
-        $this->assertSame([['result' => 'match', 'reason' => 'Laravel duties fit.']], $result);
+        $this->assertSame($report, $result);
         Process::assertRan(fn (PendingProcess $process) => $process->command[0] === PHP_BINARY
             && $process->command[1] === $command
             && ! in_array('--profile', $process->command, true));

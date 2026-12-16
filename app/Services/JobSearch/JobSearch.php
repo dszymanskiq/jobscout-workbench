@@ -2,21 +2,20 @@
 
 namespace App\Services\JobSearch;
 
+use App\Models\JobOffer;
 use App\Models\JobSearchRun;
+use GuzzleHttp\Psr7\Uri;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
-use RuntimeException;
+use InvalidArgumentException;
 
 class JobSearch
 {
-    private const BATCH_SIZE = 6;
-
-    public function __construct(private PublicJobWeb $web, private JobSearchAgent $agent) {}
+    public function __construct(private JobSearchAgent $agent) {}
 
     public function run(JobSearchRun $run): void
     {
         $deadline = microtime(true) + 275;
-        $hosts = $run->profile['allow_other_websites'] ? [] : $this->sourceHosts($run->sources);
         $remaining = $run->max_results - $run->offers()->count();
         $coverage = array_map(fn (array $source) => [
             'name' => $source['name'],
@@ -29,276 +28,203 @@ class JobSearch
             'unverified' => 0,
             'notes' => [],
         ], $run->sources);
-        $reason = 'sources_exhausted';
-        $status = 'completed';
+
+        if ($remaining <= 0) {
+            $this->finish($run, $coverage, 'limit_reached');
+
+            return;
+        }
 
         if ($this->agent->executable($run->agent) === null) {
-            $run->update([
-                'status' => 'failed',
-                'finish_reason' => 'agent_unavailable',
-                'coverage' => $coverage,
-                'finished_at' => now(),
-            ]);
+            $this->finish($run, $coverage, 'agent_unavailable', 'failed');
 
             return;
         }
 
+        $knownUrls = JobOffer::query()->where('job_type_id', $run->job_type_id)
+            ->latest('id')->limit(30)->pluck('listing_url')->all();
+
         try {
-            foreach ($coverage as &$source) {
-                if ($remaining === 0 || microtime(true) >= $deadline) {
-                    $source['status'] = 'skipped';
-
-                    continue;
-                }
-
-                $source['status'] = 'searching';
-                $run->update(['coverage' => $coverage]);
-                $this->searchSource($run, $source, $hosts, $remaining, $deadline);
-                $run->update(['coverage' => $coverage]);
-            }
-            unset($source);
-
-            $reason = match (true) {
-                $remaining === 0 => 'limit_reached',
-                microtime(true) >= $deadline => 'time_budget',
-                collect($coverage)->contains(fn (array $source) => $source['status'] !== 'exhausted') => 'partial_coverage',
-                default => 'sources_exhausted',
-            };
+            $report = $this->agent->search($run, $knownUrls, $remaining, $deadline);
         } catch (JobSearchAgentException $exception) {
             $timedOut = microtime(true) >= $deadline;
-            $status = $timedOut ? 'completed' : 'failed';
-            $reason = $timedOut ? 'time_budget' : 'agent_failure';
-            $source['status'] = 'partial';
-            $this->note($source, $exception->getMessage());
-            unset($source);
-        }
-
-        $run->update([
-            'status' => $status,
-            'finish_reason' => $reason,
-            'coverage' => $coverage,
-            'finished_at' => now(),
-        ]);
-    }
-
-    private function searchSource(
-        JobSearchRun $run,
-        array &$source,
-        array $hosts,
-        int &$remaining,
-        float $deadline,
-    ): void {
-        $indexUrl = $source['url'];
-        $pageHosts = $hosts;
-        $visitedPages = [];
-        $visitedListings = [];
-        $batch = [];
-
-        while ($indexUrl && $remaining > 0 && microtime(true) < $deadline) {
-            if (isset($visitedPages[$indexUrl])) {
-                $this->note($source, 'Pagination returned to a page already checked.');
-                break;
+            if ($coverage !== []) {
+                $coverage[0]['status'] = 'partial';
+                $coverage[0]['notes'][] = $exception->getMessage();
             }
 
-            try {
-                $index = $this->web->get($indexUrl, $pageHosts, $deadline);
-            } catch (RuntimeException $exception) {
-                $this->note($source, $exception->getMessage());
-                break;
-            }
+            $this->finish($run, $coverage, $timedOut ? 'time_budget' : 'agent_failure', $timedOut ? 'completed' : 'failed');
 
-            if ($index['status'] !== 200) {
-                $this->note($source, 'The source page is unavailable (HTTP '.$index['status'].').');
-                break;
-            }
-
-            if (isset($visitedPages[$index['url']])) {
-                $this->note($source, 'Pagination redirected to a page already checked.');
-                break;
-            }
-
-            $source['pages']++;
-            $visitedPages[$indexUrl] = $visitedPages[$index['url']] = true;
-            $pageHosts = [parse_url($index['url'], PHP_URL_HOST)];
-            $page = new JobPage($index['url'], $index['body']);
-            $listing = $page->listing();
-            $links = $listing ? [$index['url']] : $page->candidates();
-
-            if ($links === [] && ! $page->hasJobList()) {
-                $this->note($source, 'No supported job list or active posting was available on this page.');
-            }
-
-            foreach ($links as $link) {
-                if (microtime(true) >= $deadline) {
-                    break;
-                }
-
-                $url = $this->web->normalize($link, $index['url']);
-                if ($url === null || isset($visitedListings[$url])) {
-                    continue;
-                }
-
-                $visitedListings[$url] = true;
-                $source['reviewed']++;
-                $candidate = $listing
-                    ? $this->candidate($index, $page, $listing)
-                    : $this->readCandidate($url, $hosts, $deadline, $source);
-
-                if ($candidate !== null) {
-                    $batch[] = $candidate;
-                }
-
-                if (count($batch) === self::BATCH_SIZE) {
-                    $this->assessBatch($run, $batch, $source, $hosts, $remaining, $deadline);
-                    $batch = [];
-                }
-
-                if ($remaining === 0) {
-                    break;
-                }
-            }
-
-            $next = $page->next();
-            $indexUrl = $next ? $this->web->normalize($next, $index['url']) : null;
-
-            if ($remaining > 0 && (($next && ! $indexUrl) || (! $next && $page->hasMoreListings()))) {
-                $this->note($source, 'This source has more listings without a supported next-page URL.');
-            }
-        }
-
-        if ($batch !== [] && $remaining > 0 && microtime(true) < $deadline) {
-            $this->assessBatch($run, $batch, $source, $hosts, $remaining, $deadline);
-        }
-
-        $source['status'] = match (true) {
-            $remaining === 0 => 'limit_reached',
-            $source['pages'] === 0 => 'unavailable',
-            $indexUrl !== null || $source['notes'] !== [] || microtime(true) >= $deadline => 'partial',
-            default => 'exhausted',
-        };
-    }
-
-    private function readCandidate(string $url, array $hosts, float $deadline, array &$source): ?array
-    {
-        try {
-            $page = $this->web->get($url, $hosts, $deadline);
-        } catch (RuntimeException $exception) {
-            $source['unverified']++;
-            $this->note($source, $exception->getMessage());
-
-            return null;
-        }
-
-        $document = new JobPage($page['url'], $page['body']);
-        $listing = $document->listing();
-        if ($listing === null) {
-            $source['unverified']++;
-
-            return null;
-        }
-
-        return $this->candidate($page, $document, $listing);
-    }
-
-    private function candidate(array $page, JobPage $document, array $listing): array
-    {
-        $url = $page['url'];
-        $canonical = $document->canonical();
-        $canonical = $canonical ? $this->web->normalize($canonical, $url) : null;
-
-        if ($canonical && parse_url($canonical, PHP_URL_HOST) === parse_url($url, PHP_URL_HOST)) {
-            $dropsQuery = parse_url($canonical, PHP_URL_PATH) === parse_url($url, PHP_URL_PATH)
-                && parse_url($url, PHP_URL_QUERY) && ! parse_url($canonical, PHP_URL_QUERY);
-
-            if (! $dropsQuery) {
-                $url = $canonical;
-            }
-        }
-
-        $application = $listing['application'];
-        if ($application['status'] === 'link_present') {
-            $application['url'] = $this->web->normalize($application['url'], $page['url']);
-        } elseif ($application['status'] === 'email_gate') {
-            $address = rawurldecode(explode('?', substr($application['url'], 7), 2)[0]);
-            $application['url'] = filter_var($address, FILTER_VALIDATE_EMAIL) ? 'mailto:'.$address : null;
-        }
-
-        $listing['application'] = $application;
-
-        return $listing + ['url' => $url, 'checked_url' => $page['url']];
-    }
-
-    private function assessBatch(
-        JobSearchRun $run,
-        array $batch,
-        array &$source,
-        array $hosts,
-        int &$remaining,
-        float $deadline,
-    ): void {
-        if (microtime(true) >= $deadline) {
             return;
         }
 
-        $decisions = $this->agent->assess($run->agent, $run->profile, $batch, $deadline);
+        $coverage = $this->reportedCoverage($coverage, $report['sources'] ?? []);
 
-        foreach ($batch as $index => $candidate) {
-            if ($remaining === 0 || microtime(true) >= $deadline) {
-                return;
+        foreach ($report['offers'] as $candidate) {
+            if ($remaining === 0) {
+                break;
             }
 
-            $decision = $decisions[$index];
-            if ($decision['result'] !== 'match') {
-                if ($decision['result'] === 'uncertain') {
-                    $source['unverified']++;
-                    $this->recordLead($source, $candidate, $decision['reason']);
+            if (! is_array($candidate)) {
+                continue;
+            }
+
+            $source = $this->sourceIndex($candidate, $coverage);
+            $offer = $this->offer($candidate, $coverage[$source]['name'] ?? null);
+            if ($offer === null) {
+                if ($source !== null) {
+                    $coverage[$source]['unverified']++;
                 }
 
                 continue;
             }
 
-            $candidate['fit'] = $decision['reason'];
-            $candidate['job_source'] = $source['name'];
-            $candidate['application'] = $this->checkApplication($candidate, $hosts, $deadline);
-
-            if ($this->admit($run, $candidate)) {
+            if ($this->admit($run, $offer)) {
                 $remaining--;
-                $source['admitted']++;
-            } else {
-                $source['duplicates']++;
-                $this->recordLead($source, $candidate, 'Matches a listing URL already saved.');
+                if ($source !== null) {
+                    $coverage[$source]['admitted']++;
+                }
+            } elseif ($source !== null) {
+                $coverage[$source]['duplicates']++;
             }
         }
+
+        $reason = match (true) {
+            $remaining === 0 => 'limit_reached',
+            collect($coverage)->every(fn (array $source) => $source['status'] === 'exhausted') => 'sources_exhausted',
+            default => 'partial_coverage',
+        };
+
+        $this->finish($run, $coverage, $reason);
     }
 
-    private function checkApplication(array $candidate, array $hosts, float $deadline): array
+    private function offer(array $candidate, ?string $source): ?array
     {
-        $application = $candidate['application'];
-        if ($application['status'] !== 'link_present') {
-            return $application;
+        $title = PlainText::from($candidate['title'] ?? null);
+        $url = $this->listingUrl($candidate['url'] ?? null);
+        if ($title === null || $url === null) {
+            return null;
         }
 
-        $url = $application['url'];
-        try {
-            $response = $url ? $this->web->get($url, $hosts, $deadline) : null;
-        } catch (RuntimeException) {
-            $response = null;
-        }
+        $application = is_array($candidate['application'] ?? null) ? $candidate['application'] : [];
 
         return [
-            'url' => $response['url'] ?? $url,
-            'status' => match ($response['status'] ?? null) {
-                404, 410 => 'inactive',
-                null => 'unverified_link',
-                default => 'public_page',
-            },
+            'title' => $title,
+            'employer' => PlainText::from($candidate['employer'] ?? null) ?? 'Undisclosed employer',
+            'url' => $url,
+            'job_source' => $source,
+            'description' => PlainText::from($candidate['description'] ?? null, 5500),
+            'fit' => PlainText::from($candidate['fit'] ?? null, 500),
+            'published' => PlainText::from($candidate['published'] ?? null, 100),
+            'deadline' => PlainText::from($candidate['deadline'] ?? null, 100),
+            'location' => $this->details((array) ($candidate['location'] ?? [])),
+            'employment_type' => $this->details($candidate['employment_type'] ?? null),
+            'salary' => $this->details($candidate['salary'] ?? null),
+            'application' => [
+                'status' => PlainText::from($application['status'] ?? null, 40) ?? 'unverified',
+                'url' => $this->listingUrl($application['url'] ?? null, stripTracking: false),
+            ],
         ];
     }
 
-    private function admit(JobSearchRun $run, array $candidate): bool
+    private function listingUrl(mixed $value, bool $stripTracking = true): ?string
+    {
+        if (! is_string($value) || strlen($value) > 2048) {
+            return null;
+        }
+
+        try {
+            $uri = new Uri(trim($value));
+        } catch (InvalidArgumentException) {
+            return null;
+        }
+
+        if (! in_array($uri->getScheme(), ['http', 'https'], true) || $uri->getHost() === '' || $uri->getUserInfo() !== '') {
+            return null;
+        }
+
+        if ($stripTracking) {
+            $query = array_filter(
+                explode('&', $uri->getQuery()),
+                fn (string $segment) => ! preg_match('/^(utm_[^=]*|gclid|fbclid|msclkid)$/i', urldecode(explode('=', $segment, 2)[0])),
+            );
+            $uri = $uri->withQuery(implode('&', $query))->withFragment('');
+        }
+
+        $url = (string) $uri;
+
+        return strlen($url) <= 2048 ? $url : null;
+    }
+
+    private function reportedCoverage(array $coverage, mixed $reports): array
+    {
+        $statuses = ['exhausted', 'partial', 'unavailable', 'skipped', 'limit_reached'];
+
+        foreach ((array) $reports as $report) {
+            if (! is_array($report) || ($index = $this->sourceIndex($report, $coverage)) === null) {
+                continue;
+            }
+
+            $coverage[$index]['status'] = in_array($report['status'] ?? null, $statuses, true) ? $report['status'] : 'partial';
+
+            foreach (['pages', 'reviewed', 'unverified'] as $count) {
+                $coverage[$index][$count] = max(0, is_int($report[$count] ?? null) ? $report[$count] : 0);
+            }
+
+            foreach (array_slice((array) ($report['notes'] ?? []), 0, 5) as $note) {
+                if (($text = PlainText::from($note, 500)) !== null) {
+                    $coverage[$index]['notes'][] = $text;
+                }
+            }
+
+            foreach (array_slice((array) ($report['leads'] ?? []), 0, 10) as $lead) {
+                if (! is_array($lead)) {
+                    continue;
+                }
+
+                $url = $this->listingUrl($lead['url'] ?? null);
+                $reason = PlainText::from($lead['reason'] ?? null, 500);
+                if ($url !== null && $reason !== null) {
+                    $coverage[$index]['leads'][] = [
+                        'url' => $url,
+                        'title' => PlainText::from($lead['title'] ?? null) ?? $url,
+                        'reason' => $reason,
+                    ];
+                }
+            }
+        }
+
+        foreach ($coverage as $index => $source) {
+            if ($source['status'] === 'pending') {
+                $coverage[$index]['status'] = 'partial';
+                $coverage[$index]['notes'][] = 'The agent did not report coverage for this source.';
+            }
+        }
+
+        return $coverage;
+    }
+
+    private function sourceIndex(array $item, array $coverage): ?int
+    {
+        $index = $item['source'] ?? null;
+
+        return is_int($index) && isset($coverage[$index]) ? $index : null;
+    }
+
+    private function details(mixed $value): mixed
+    {
+        return match (true) {
+            is_array($value) => array_map($this->details(...), $value),
+            is_string($value) => PlainText::from($value),
+            is_float($value) && ! is_finite($value) => null,
+            default => $value,
+        };
+    }
+
+    private function admit(JobSearchRun $run, array $offer): bool
     {
         try {
-            return DB::transaction(function () use ($run, $candidate): bool {
+            return DB::transaction(function () use ($run, $offer): bool {
                 $locked = JobSearchRun::query()->lockForUpdate()->findOrFail($run->id);
 
                 if ($locked->status !== 'running' || $locked->offers()->count() >= $locked->max_results) {
@@ -307,11 +233,11 @@ class JobSearch
 
                 $locked->offers()->create([
                     'job_type_id' => $run->job_type_id,
-                    'title' => $candidate['title'],
-                    'employer' => $candidate['employer'],
-                    'listing_url' => $candidate['url'],
-                    'url_hash' => hash('sha256', $candidate['url']),
-                    'evidence' => $candidate,
+                    'title' => $offer['title'],
+                    'employer' => $offer['employer'],
+                    'listing_url' => $offer['url'],
+                    'url_hash' => hash('sha256', $offer['url']),
+                    'evidence' => $offer,
                     'admitted_at' => now(),
                 ]);
 
@@ -322,36 +248,13 @@ class JobSearch
         }
     }
 
-    private function sourceHosts(array $sources): array
+    private function finish(JobSearchRun $run, array $coverage, string $reason, string $status = 'completed'): void
     {
-        $hosts = [];
-        foreach ($sources as $source) {
-            foreach (array_filter([$source['url'], $source['search_url']]) as $url) {
-                if ($normalized = $this->web->normalize($url)) {
-                    $hosts[] = parse_url($normalized, PHP_URL_HOST);
-                }
-            }
-        }
-
-        // An invalid configured URL must never turn a restricted run into an unrestricted one.
-        return $hosts ?: [''];
-    }
-
-    private function recordLead(array &$source, array $candidate, string $reason): void
-    {
-        if (count($source['leads'] ?? []) < 10) {
-            $source['leads'][] = [
-                'title' => $candidate['title'],
-                'url' => $candidate['url'],
-                'reason' => $reason,
-            ];
-        }
-    }
-
-    private function note(array &$source, string $message): void
-    {
-        if (count($source['notes']) < 5 && ! in_array($message, $source['notes'], true)) {
-            $source['notes'][] = $message;
-        }
+        $run->update([
+            'status' => $status,
+            'finish_reason' => $reason,
+            'coverage' => $coverage,
+            'finished_at' => now(),
+        ]);
     }
 }
