@@ -41,9 +41,12 @@ class HomePageTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Home')
-                ->where('jobTypes', [
-                    ['id' => $second->id, 'name' => $second->name],
-                    ['id' => $first->id, 'name' => $first->name],
-                ]));
+                ->has('jobTypes', 2)
+                ->where('jobTypes.0.id', $second->id)
+                ->where('jobTypes.0.name', $second->name)
+                ->where('jobTypes.0.allTime', 0)
+                ->where('jobTypes.0.today', 0)
+                ->where('jobTypes.0.lastSearch', null)
+                ->where('jobTypes.1.id', $first->id));
     }
 }

@@ -47,7 +47,21 @@ Enter one location option per line. A vacancy must match at least one option and
 
 Open **Settings** to choose a coding agent and set the maximum number of offers per search. Each agent uses its default configuration.
 
-The Settings page checks whether the selected agent's CLI is available to the Laravel app. Its executable must be on the app's `PATH` or configured with an absolute path in `.env` using `SEARCH_CODEX_EXECUTABLE`, `SEARCH_HERMES_EXECUTABLE`, or `SEARCH_OPENCODE_EXECUTABLE`. With Sail, those paths refer to files inside the container.
+## Run job searches
+
+Select an agent and a maximum number of new offers under **Settings**. Install and sign in to that agent in the environment where the search worker runs. Put its executable on the worker’s `PATH` or set the corresponding absolute path in `SEARCH_CODEX_EXECUTABLE`, `SEARCH_HERMES_EXECUTABLE`, or `SEARCH_OPENCODE_EXECUTABLE`. Use a worker account whose default agent configuration contains only the provider and login needed for this task, with no external connectors or plugins. The Settings availability indicator checks the Laravel web process.
+
+Start a worker with Sail once the agent is available inside the app container.
+
+```sh
+./vendor/bin/sail artisan queue:work job-searches
+```
+
+A worker outside Sail can run `php artisan queue:work job-searches` against the same application database with a locally installed agent. Start one worker process per simultaneous search you want to run. The dashboard starts a background search for a single type and refreshes the counts as it runs.
+
+Use a job board’s filtered listing URL as its starting URL or optional **Search URL**. The worker follows public listing pages and standard next-page links, reads structured `JobPosting` evidence, and asks the selected agent to assess the fit. Sites that require browser interaction, block access, or offer no supported listing markup can produce partial coverage. When broader scope is disabled, both listing and application checks stay on the hostnames configured for the run. Enabling broader scope also permits following public links to other sites. For additional web discovery, configure `SEARCH_DISCOVERY_URL` as a public HTML search endpoint with a `{query}` placeholder.
+
+The **Today** total uses `SEARCH_REPORTING_TIMEZONE` (defaults to `Europe/Warsaw`). Each run stores its scope, offer cap, source coverage, and finish reason.
 
 ## Cover letter template
 

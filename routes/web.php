@@ -3,6 +3,7 @@
 use App\Http\Controllers\CoverLetterInstructionsController;
 use App\Http\Controllers\CoverLetterTemplateController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\JobSearchRunController;
 use App\Http\Controllers\JobSourceController;
 use App\Http\Controllers\JobTypeController;
 use App\Http\Controllers\SearchSettingsController;
@@ -48,6 +49,9 @@ Route::middleware('auth')->group(function (): void {
         ->middlewareFor(['create', 'store'], Authorize::using('create', JobType::class))
         ->middlewareFor(['edit', 'update'], Authorize::using('update', 'jobType'))
         ->middlewareFor('destroy', Authorize::using('delete', 'jobType'));
+    Route::post('job-types/{jobType}/search-runs', JobSearchRunController::class)
+        ->can('search', 'jobType')->name('job-types.search-runs.store');
+
     Route::patch('job-types/{jobType}/move', [JobTypeController::class, 'move'])
         ->can('update', 'jobType')->name('job-types.move');
     Route::patch('job-types/{jobType}/restore', [JobTypeController::class, 'restore'])
