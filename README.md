@@ -68,7 +68,7 @@ For Hermes or OpenCode, run the agent’s installation and sign-in commands in t
 
 For a separate deployment, supervise `php artisan queue:work job-searches --timeout=300` alongside the web process. The worker and web app use the same application database. Check availability in Settings before submitting jobs.
 
-Generate, regenerate, copy, and download cover letters from the Offers table. Drafts use the posting language. For an older offer with no saved language, enter it on that row once. The offer stores its current draft, which you can read from the offer details. PDF export uses the DOCX template uploaded in Settings. Use Hermes with `hermes chat --query-file` support and OpenCode with piped input support.
+Generate, regenerate, copy, and download cover letters from the Offers table. Drafts use the posting language stored as an ISO 639 code. If an offer has no saved language, enter the code on that row once, such as `pl` for Polish or `en` for English. The offer stores its current draft, which you can read from the offer details. PDF export uses the DOCX template uploaded in Settings. Use Hermes with `hermes chat --query-file` support and OpenCode with piped input support.
 
 Use a job board’s filtered listing URL as its starting URL or optional **Search URL**. The worker passes those URLs, the job profile, the offer cap, and the website scope to the selected agent. The agent navigates the sources, handles pagination, evaluates listings, and reports what it found and what it could access. Enabling broader scope instructs the agent to follow listing and application links to other public sites from the configured sources. Laravel saves the results and deduplicates by normalized listing URL.
 

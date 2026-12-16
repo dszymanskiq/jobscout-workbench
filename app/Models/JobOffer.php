@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\PostingLanguage;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -47,7 +48,7 @@ class JobOffer extends Model
 
     public function postingLanguage(): ?string
     {
-        return $this->evidence['posting_language'] ?? null;
+        return PostingLanguage::code($this->evidence['posting_language'] ?? null);
     }
 
     #[Scope]

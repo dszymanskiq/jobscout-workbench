@@ -12,6 +12,7 @@ const props = defineProps<{
     applicationHistory: { id: number; sent: boolean; recordedAt: string }[];
 }>();
 
+const languageNames = new Intl.DisplayNames(['en'], { type: 'language' });
 const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
     dateStyle: 'medium',
     timeStyle: 'short',
@@ -49,7 +50,7 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                 <div><dt>Deadline</dt><dd>{{ offer.deadline || '—' }}</dd></div>
                 <div><dt>Found</dt><dd><time :datetime="offer.admittedAt">{{ dateFormat.format(new Date(offer.admittedAt)) }}</time></dd></div>
                 <div><dt>Job source</dt><dd>{{ offer.source ?? '—' }}</dd></div>
-                <div v-if="offer.postingLanguage"><dt>Posting language</dt><dd>{{ offer.postingLanguage }}</dd></div>
+                <div v-if="offer.postingLanguage"><dt>Posting language</dt><dd>{{ languageNames.of(offer.postingLanguage) }}</dd></div>
                 <div><dt>Application route</dt><dd>{{ applicationStatuses[offer.application?.status ?? ''] ?? 'Unverified' }}</dd></div>
                 <div><dt>Search run</dt><dd><Link :href="`/search-runs/${offer.searchRunId}`">View search details</Link></dd></div>
             </dl>

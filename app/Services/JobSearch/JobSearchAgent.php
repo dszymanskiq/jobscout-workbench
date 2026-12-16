@@ -42,14 +42,14 @@ Use job_type.criteria to judge the role and duties. Each nonempty line in job_ty
 Exclude previously saved URLs and uncertain or inactive listings. Include only listings you could open and verify. Report inaccessible pages in source coverage. Use the actual canonical listing URL and preserve parameters that identify the job. Stop when you reach max_offers, exhaust the sources, or approach the time budget. Preserve enough time to return the results, even if coverage is partial.
 Return only a JSON object with offers and sources. Use zero-based source indices from the input. Summarize the evidence you saw and record unavailable or skipped sources. Omit unknown optional fields.
 Use TELECOMMUTE, HYBRID, or ON_SITE for location.mode where known. Put any published office frequency in location.office_days.
-Record posting_language from the original job description, even if your summary uses a different language.
+Set posting_language to the lowercase ISO 639 language code of the original job description. Use the two-letter code when available (pl for Polish, en for English), or the three-letter code if there is no two-letter code. Omit it if you cannot determine the language.
 Example:
 {
   "offers": [{
     "source": 0, "url": "https://example.com/jobs/123", "title": "Developer", "employer": "Company",
     "description": "Relevant duties from the listing.", "fit": "Why this role and location fit the profile.",
     "follow_up": "Important details the applicant should confirm, if any.",
-    "posting_language": "Polish",
+    "posting_language": "pl",
     "location": {"places": [{"address": {"addressLocality": "Warsaw", "addressCountry": "PL"}}], "mode": "TELECOMMUTE", "requirements": [{"name": "Poland"}]},
     "employment_type": ["CONTRACTOR"], "salary": {"currency": "PLN", "value": {"minValue": 100, "maxValue": 140, "unitText": "HOUR"}},
     "published": "2026-01-01", "deadline": "2026-02-01",

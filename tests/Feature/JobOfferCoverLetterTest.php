@@ -40,12 +40,12 @@ class JobOfferCoverLetterTest extends TestCase
         $generate = route('job-offers.cover-letter.generate', $offer);
         $table = route('job-offers.index', ['q' => 'API Engineer']);
 
-        $this->actingAs($owner)->from($table)->post($generate, ['posting_language' => 'English'])->assertRedirect($table);
+        $this->actingAs($owner)->from($table)->post($generate, ['posting_language' => 'en'])->assertRedirect($table);
         $this->post($generate)->assertRedirect($table);
         Queue::assertPushed(GenerateCoverLetter::class, 1);
 
         $this->get($table)->assertInertia(fn (Assert $page) => $page
-            ->where('offers.data.0.postingLanguage', 'Polish')
+            ->where('offers.data.0.postingLanguage', 'pl')
             ->where('offers.data.0.coverLetterStatus', 'queued')
             ->where('offers.data.0.coverLetterVersion', null)
         );
@@ -53,7 +53,7 @@ class JobOfferCoverLetterTest extends TestCase
         $body = "Dzień dobry,\n\nChętnie pomogę w utrzymaniu integracji płatniczych.\n\nZ poważaniem";
         Process::fake(function (PendingProcess $process) use ($body) {
             $input = json_decode(str($process->input)->afterLast("\n\n")->value(), true);
-            $this->assertSame('Polish', $input['language']);
+            $this->assertSame('pl', $input['language']);
             $this->assertSame(8000, $input['max_characters']);
             $this->assertSame('Maintain billing integrations.', $input['duties']);
             $this->assertSame('Mention my confirmed work on payment APIs.', $input['writing_instructions']);
@@ -93,9 +93,11 @@ class JobOfferCoverLetterTest extends TestCase
         $generate = route('job-offers.cover-letter.generate', $offer);
 
         $this->actingAs($owner)->post($generate)->assertSessionHasErrors('posting_language');
+        $this->post($generate, ['posting_language' => 'Polish'])->assertSessionHasErrors('posting_language');
+        $this->post($generate, ['posting_language' => 'zz'])->assertSessionHasErrors('posting_language');
         Queue::assertNothingPushed();
-        $this->post($generate, ['posting_language' => 'Polish'])->assertRedirectToRoute('job-offers.index');
-        $this->assertSame('Polish', $offer->refresh()->postingLanguage());
+        $this->post($generate, ['posting_language' => 'pl'])->assertRedirectToRoute('job-offers.index');
+        $this->assertSame('pl', $offer->refresh()->evidence['posting_language']);
 
         $runner = $this->mock(CodingAgentRunner::class, function ($mock) {
             $mock->shouldReceive('run')->once()
@@ -106,7 +108,7 @@ class JobOfferCoverLetterTest extends TestCase
         $offer->refresh();
 
         $this->post($generate, ['version' => $offer->cover_letter_version])->assertRedirectToRoute('job-offers.index');
-        $this->assertSame('Polish', $offer->refresh()->postingLanguage());
+        $this->assertSame('pl', $offer->refresh()->evidence['posting_language']);
         Queue::assertPushed(GenerateCoverLetter::class, 2);
     }
 
@@ -241,7 +243,7 @@ class JobOfferCoverLetterTest extends TestCase
         return $version;
     }
 
-    private function offer(User $owner, array $evidence = ['posting_language' => 'Polish']): JobOffer
+    private function offer(User $owner, array $evidence = ['posting_language' => 'pl']): JobOffer
     {
         $type = JobType::create(['name' => 'Development']);
         $run = $type->searchRuns()->create([

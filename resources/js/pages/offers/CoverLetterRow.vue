@@ -26,8 +26,8 @@ defineProps<{
         >
             <input v-if="offer.coverLetterVersion" type="hidden" name="version" :value="offer.coverLetterVersion">
             <label v-if="!offer.postingLanguage">
-                Posting language
-                <input name="posting_language" required maxlength="80" placeholder="e.g. Polish">
+                Posting language code
+                <input name="posting_language" required maxlength="3" placeholder="e.g. pl for Polish" autocapitalize="off" spellcheck="false">
             </label>
             <button type="submit" class="button" :disabled="processing">
                 {{ offer.coverLetterVersion ? 'Regenerate' : offer.coverLetterStatus === 'failed' ? 'Retry generation' : 'Generate cover letter' }}
