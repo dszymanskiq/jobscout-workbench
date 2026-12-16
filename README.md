@@ -55,7 +55,7 @@ Open **Settings** to choose a coding agent and set the maximum number of offers 
 
 ## Run job searches
 
-Select an agent and a maximum number of new offers under **Settings**. Install and sign in to the selected agent in the worker environment. Settings refreshes agent availability about every 30 seconds while the worker is idle. Codex reports its local login in advance. Hermes and OpenCode report whether their CLI is installed and use their configured login when a task runs.
+Select an agent and a maximum number of new offers under **Settings**. Install and sign in to the selected agent in the worker environment. Settings reports worker availability and whether the agent CLI is installed. The agent uses its configured login when a task runs.
 
 In Sail, the `queue` service keeps agent tools and sign-in state in its own home volume. For example, install and sign in to Codex inside that service.
 
@@ -68,7 +68,7 @@ For Hermes or OpenCode, run the agent’s installation and sign-in commands in t
 
 For a separate deployment, supervise `php artisan queue:work job-searches --timeout=300` alongside the web process. The worker and web app use the same application database. Check availability in Settings before submitting jobs.
 
-The same worker prepares cover letters on demand from the Offers table, in the language of the original posting. Use Hermes with `hermes chat --query-file` support and OpenCode with piped input support. Open an offer to edit its draft. Copy and PDF export use the revision shown in the panel. PDF export uses the DOCX template uploaded in Settings.
+Generate, regenerate, copy, and download cover letters from the Offers table. Drafts use the posting language. For an older offer with no saved language, enter it on that row once. The offer stores its current draft, which you can read from the offer details. PDF export uses the DOCX template uploaded in Settings. Use Hermes with `hermes chat --query-file` support and OpenCode with piped input support.
 
 Use a job board’s filtered listing URL as its starting URL or optional **Search URL**. The worker passes those URLs, the job profile, the offer cap, and the website scope to the selected agent. The agent navigates the sources, handles pagination, evaluates listings, and reports what it found and what it could access. Enabling broader scope instructs the agent to follow listing and application links to other public sites from the configured sources. Laravel saves the results and deduplicates by normalized listing URL.
 

@@ -3,9 +3,8 @@ import { computed, ref } from 'vue';
 
 const props = defineProps<{
     offerId: number;
-    revisionId: number;
+    version: string;
     hasTemplate: boolean;
-    body?: string;
 }>();
 
 const status = ref('');
@@ -13,7 +12,11 @@ const copying = ref(false);
 const path = computed(() => `/offers/${props.offerId}/cover-letter`);
 
 async function fetchBody() {
-    const response = await fetch(`${path.value}/text?revision=${props.revisionId}`);
+    const response = await fetch(`${path.value}/text?version=${props.version}`);
+    if (response.status === 409) {
+        status.value = 'The saved draft has changed. Refresh Offers to use the current draft.';
+    }
+
     if (!response.ok || !response.headers.get('Content-Type')?.startsWith('text/plain')) {
         throw new Error('The saved draft is unavailable.');
     }
@@ -26,9 +29,7 @@ async function copy() {
     status.value = '';
 
     try {
-        if (props.body !== undefined) {
-            await navigator.clipboard.writeText(props.body);
-        } else if (navigator.clipboard.write && typeof ClipboardItem !== 'undefined') {
+        if (navigator.clipboard.write && typeof ClipboardItem !== 'undefined') {
             await navigator.clipboard.write([new ClipboardItem({
                 'text/plain': fetchBody().then((text) => new Blob([text], { type: 'text/plain' })),
             })]);
@@ -38,7 +39,7 @@ async function copy() {
 
         status.value = 'Copied.';
     } catch {
-        status.value = 'Could not copy. Select the saved draft in the offer to copy it manually.';
+        status.value ||= 'Could not copy. Select the saved draft in the offer to copy it manually.';
     } finally {
         copying.value = false;
     }
@@ -48,7 +49,7 @@ async function copy() {
 <template>
     <div class="letter-actions">
         <button class="button" type="button" :disabled="copying" @click="copy">Copy cover letter</button>
-        <a v-if="hasTemplate" class="button" :href="`${path}/pdf?revision=${revisionId}`">Download PDF</a>
+        <a v-if="hasTemplate" class="button" :href="`${path}/pdf?version=${version}`">Download PDF</a>
         <span v-if="status" role="status">{{ status }}</span>
     </div>
 </template>

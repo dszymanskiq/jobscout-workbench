@@ -31,7 +31,7 @@ class SearchSettingsController extends Controller
             'agents' => array_map(fn (CodingAgent $agent) => [
                 'value' => $agent->value,
                 'label' => $agent->name,
-                'status' => $agents[$agent->value] ?? 'missing',
+                'installed' => ($agents[$agent->value] ?? false) === true,
             ], CodingAgent::cases()),
             'coverLetterInstructions' => $user->cover_letter_instructions,
             'hasTemplate' => Storage::disk('local')->fileExists($user->coverLetterTemplatePath()),

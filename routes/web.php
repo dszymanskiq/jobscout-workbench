@@ -36,8 +36,6 @@ Route::middleware('auth')->group(function (): void {
         ->can('update', 'jobOffer')->name('job-offers.application.update');
     Route::post('/offers/{jobOffer}/cover-letter/generate', [JobOfferCoverLetterController::class, 'generate'])
         ->can('update', 'jobOffer')->name('job-offers.cover-letter.generate');
-    Route::put('/offers/{jobOffer}/cover-letter', [JobOfferCoverLetterController::class, 'update'])
-        ->can('update', 'jobOffer')->name('job-offers.cover-letter.update');
     Route::get('/offers/{jobOffer}/cover-letter/text', [JobOfferCoverLetterController::class, 'text'])
         ->can('view', 'jobOffer')->name('job-offers.cover-letter.text');
     Route::get('/offers/{jobOffer}/cover-letter/pdf', [JobOfferCoverLetterController::class, 'download'])

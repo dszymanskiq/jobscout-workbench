@@ -3,15 +3,12 @@ import { Head, Link } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import PanelLayout from '../../components/PanelLayout.vue';
 import ApplicationAction from './ApplicationAction.vue';
-import CoverLetterPanel from './CoverLetterPanel.vue';
-import { applicationStatuses, employmentLabel, locationLabel, salaryLabels, webLink, type CoverLetter, type Offer } from './offer';
+import { applicationStatuses, employmentLabel, locationLabel, salaryLabels, webLink, type Offer } from './offer';
 
 const props = defineProps<{
     timezone: string;
     offer: Offer;
-    coverLetter: CoverLetter;
-    hasCoverLetterTemplate: boolean;
-    queueWorkerOnline: boolean;
+    coverLetter: string | null;
     applicationHistory: { id: number; sent: boolean; recordedAt: string }[];
 }>();
 
@@ -52,8 +49,7 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                 <div><dt>Deadline</dt><dd>{{ offer.deadline || '—' }}</dd></div>
                 <div><dt>Found</dt><dd><time :datetime="offer.admittedAt">{{ dateFormat.format(new Date(offer.admittedAt)) }}</time></dd></div>
                 <div><dt>Job source</dt><dd>{{ offer.source ?? '—' }}</dd></div>
-                <div v-if="coverLetter.postingLanguage"><dt>Posting language</dt><dd>{{ coverLetter.postingLanguage }}</dd></div>
-                <div v-if="coverLetter.employerLanguage"><dt>Employer’s application language</dt><dd>{{ coverLetter.employerLanguage }}</dd></div>
+                <div v-if="offer.postingLanguage"><dt>Posting language</dt><dd>{{ offer.postingLanguage }}</dd></div>
                 <div><dt>Application route</dt><dd>{{ applicationStatuses[offer.application?.status ?? ''] ?? 'Unverified' }}</dd></div>
                 <div><dt>Search run</dt><dd><Link :href="`/search-runs/${offer.searchRunId}`">View search details</Link></dd></div>
             </dl>
@@ -64,10 +60,9 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                 <div v-if="offer.description"><h2>Listing summary</h2><p>{{ offer.description }}</p></div>
             </section>
 
-            <section class="offer-card" aria-labelledby="cover-letter-heading">
-                <CoverLetterPanel
-                    :offer-id="offer.id" :letter="coverLetter" :has-template="hasCoverLetterTemplate" :worker-online="queueWorkerOnline"
-                />
+            <section v-if="coverLetter" class="offer-card" aria-labelledby="cover-letter-heading">
+                <h2 id="cover-letter-heading">Cover letter</h2>
+                <p class="cover-letter-text">{{ coverLetter }}</p>
             </section>
 
             <section class="offer-card" aria-labelledby="application-heading">

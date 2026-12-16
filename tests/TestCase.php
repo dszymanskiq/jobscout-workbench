@@ -12,7 +12,7 @@ abstract class TestCase extends BaseTestCase
     {
         app(QueueWorkerStatus::class)->publish(array_fill_keys(
             array_map(fn (CodingAgent $agent) => $agent->value, $agents),
-            'available',
+            true,
         ));
     }
 }

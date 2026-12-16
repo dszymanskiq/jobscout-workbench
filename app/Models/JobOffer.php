@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -10,14 +11,18 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Facades\Date;
-use Illuminate\Support\Str;
 
 #[Fillable([
     'job_type_id', 'title', 'employer', 'listing_url', 'url_hash',
     'evidence', 'admitted_at',
+    'cover_letter_body', 'cover_letter_version', 'cover_letter_attempt',
+    'cover_letter_status', 'cover_letter_error', 'cover_letter_started_at',
 ])]
+#[Hidden(['cover_letter_body', 'cover_letter_attempt'])]
 class JobOffer extends Model
 {
+    public const COVER_LETTER_TIMEOUT = 120;
+
     public $timestamps = false;
 
     public function jobType(): BelongsTo
@@ -40,43 +45,21 @@ class JobOffer extends Model
         return $this->applicationEvents()->one()->latestOfMany();
     }
 
-    public function coverLetters(): HasMany
+    public function postingLanguage(): ?string
     {
-        return $this->hasMany(CoverLetter::class);
+        return $this->evidence['posting_language'] ?? null;
     }
 
-    public function latestCoverLetter(): HasOne
+    #[Scope]
+    protected function expireInterruptedCoverLetters(Builder $query): int
     {
-        return $this->coverLetters()->one()->latestOfMany();
-    }
-
-    public function savedCoverLetter(): HasOne
-    {
-        return $this->coverLetters()->one()->ofMany(['id' => 'max'], fn (Builder $query) => $query->where('status', 'ready'));
-    }
-
-    public function coverLetterMaxLength(): int
-    {
-        return min($this->evidence['cover_letter_max_length'] ?? CoverLetter::MAX_LENGTH, CoverLetter::MAX_LENGTH);
-    }
-
-    public static function coverLetterEvidence(array $data): array
-    {
-        $language = function (mixed $value): ?string {
-            $text = is_string($value) ? Str::squish(CoverLetter::plainText(html_entity_decode(strip_tags($value), ENT_QUOTES | ENT_HTML5))) : '';
-
-            return $text === '' || Str::length($text) > 80 ? null : $text;
-        };
-        $limit = $data['cover_letter_max_length'] ?? null;
-        $length = is_int($limit) || is_string($limit)
-            ? filter_var($limit, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])
-            : false;
-
-        return [
-            'posting_language' => $language($data['posting_language'] ?? null),
-            'cover_letter_language' => $language($data['cover_letter_language'] ?? null),
-            'cover_letter_max_length' => $length === false ? null : $length,
-        ];
+        return $query->where('cover_letter_status', 'running')
+            ->where('cover_letter_started_at', '<=', now()->subSeconds(self::COVER_LETTER_TIMEOUT + 15))
+            ->update([
+                'cover_letter_status' => 'failed',
+                'cover_letter_error' => 'Cover letter generation was interrupted. Try generating it again.',
+                'cover_letter_attempt' => null,
+            ]);
     }
 
     #[Scope]
@@ -99,6 +82,8 @@ class JobOffer extends Model
         return [
             'evidence' => 'array',
             'admitted_at' => 'datetime',
+            'cover_letter_body' => 'encrypted',
+            'cover_letter_started_at' => 'datetime',
         ];
     }
 }

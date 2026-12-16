@@ -13,29 +13,57 @@ defineProps<{
 <template>
     <div class="letter-cell">
         <CoverLetterActions
-            v-if="offer.coverLetterRevisionId" :offer-id="offer.id" :revision-id="offer.coverLetterRevisionId" :has-template="hasTemplate"
+            v-if="offer.coverLetterVersion" :offer-id="offer.id" :version="offer.coverLetterVersion" :has-template="hasTemplate"
         />
-        <p v-if="isGeneratingCoverLetter(offer.coverLetter?.status) && !workerOnline" role="status">Queue worker unavailable.</p>
-        <p v-else-if="offer.coverLetter?.status === 'queued'" role="status">Waiting for the worker…</p>
-        <p v-else-if="offer.coverLetter?.status === 'running'" role="status">Generating the cover letter…</p>
+        <p v-if="isGeneratingCoverLetter(offer.coverLetterStatus) && !workerOnline" role="status">Queue worker unavailable.</p>
+        <p v-else-if="offer.coverLetterStatus === 'queued'" role="status">Waiting for the worker…</p>
+        <p v-else-if="offer.coverLetterStatus === 'running'" role="status">Generating the cover letter…</p>
         <Form
-            v-else-if="!offer.coverLetterRevisionId"
+            v-else
             :action="`/offers/${offer.id}/cover-letter/generate`" method="post"
             :error-bag="`cover-letter-${offer.id}`" :options="{ preserveScroll: true }"
             v-slot="{ processing, errors }"
         >
+            <input v-if="offer.coverLetterVersion" type="hidden" name="version" :value="offer.coverLetterVersion">
+            <label v-if="!offer.postingLanguage">
+                Posting language
+                <input name="posting_language" required maxlength="80" placeholder="e.g. Polish">
+            </label>
             <button type="submit" class="button" :disabled="processing">
-                {{ offer.coverLetter?.status === 'failed' ? 'Retry generation' : 'Generate cover letter' }}
+                {{ offer.coverLetterVersion ? 'Regenerate' : offer.coverLetterStatus === 'failed' ? 'Retry generation' : 'Generate cover letter' }}
             </button>
-            <p v-if="errors.coverLetter" class="letter-error" role="alert">{{ errors.coverLetter }}</p>
+            <p v-if="errors.posting_language || errors.coverLetter" class="letter-error" role="alert">
+                {{ errors.posting_language ?? errors.coverLetter }}
+            </p>
         </Form>
-        <p v-if="offer.coverLetter?.error" class="letter-error" role="alert">{{ offer.coverLetter.error }}</p>
+        <p v-if="offer.coverLetterError" class="letter-error" role="alert">{{ offer.coverLetterError }}</p>
     </div>
 </template>
 
 <style scoped>
+.letter-cell {
+    display: grid;
+    gap: 0.4rem;
+}
+
+.letter-cell form label {
+    display: grid;
+    gap: 0.25rem;
+    margin-bottom: 0.35rem;
+    font-weight: 600;
+}
+
+.letter-cell form input:not([type='hidden']) {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0.45rem;
+    border: 1px solid #8a9b8e;
+    border-radius: 0.4rem;
+    font: inherit;
+}
+
 .letter-cell p {
-    margin: 0.35rem 0 0;
+    margin: 0;
     font-size: 0.85rem;
     white-space: normal;
 }

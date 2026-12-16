@@ -3,9 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\GenerateCoverLetterRequest;
-use App\Http\Requests\UpdateCoverLetterRequest;
 use App\Jobs\GenerateCoverLetter;
-use App\Models\CoverLetter;
 use App\Models\JobOffer;
 use App\Services\CoverLetterTemplate;
 use App\Services\QueueWorkerStatus;
@@ -21,6 +19,8 @@ use RuntimeException;
 
 class JobOfferCoverLetterController extends Controller
 {
+    private const STALE_DRAFT_MESSAGE = 'The saved draft has changed. Refresh Offers to use the current draft.';
+
     public function generate(GenerateCoverLetterRequest $request, JobOffer $jobOffer, QueueWorkerStatus $worker): RedirectResponse
     {
         $agent = $request->user()->searchSettings()->first()?->agent;
@@ -34,47 +34,39 @@ class JobOfferCoverLetterController extends Controller
         }
 
         DB::transaction(function () use ($agent, $jobOffer, $request): void {
+            JobOffer::whereKey($jobOffer->id)->expireInterruptedCoverLetters();
             $offer = JobOffer::lockForUpdate()->findOrFail($jobOffer->id);
-            $offer->coverLetters()->expireInterrupted();
-            $saved = $offer->savedCoverLetter()->first();
-            if ($offer->coverLetters()->active()->exists() || ($saved && $saved->id !== $request->integer('revision_id'))) {
+            if (in_array($offer->cover_letter_status, ['queued', 'running'], true)) {
                 return;
             }
 
-            $letter = $offer->coverLetters()->create([
-                'agent' => $agent,
-                'language' => $offer->evidence['posting_language'] ?? null,
-                'status' => 'queued',
+            if ($offer->cover_letter_version !== $request->validated('version')) {
+                throw ValidationException::withMessages(['coverLetter' => self::STALE_DRAFT_MESSAGE]);
+            }
+
+            $attempt = (string) Str::uuid();
+            $offer->update([
+                'evidence' => [
+                    ...$offer->evidence,
+                    'posting_language' => $offer->postingLanguage() ?? $request->validated('posting_language'),
+                ],
+                'cover_letter_attempt' => $attempt,
+                'cover_letter_status' => 'queued',
+                'cover_letter_error' => null,
+                'cover_letter_started_at' => null,
             ]);
-            GenerateCoverLetter::dispatch($letter->id);
+            GenerateCoverLetter::dispatch($offer->id, $attempt, $agent);
         }, attempts: 3);
 
-        return back(fallback: route('job-offers.show', $jobOffer));
-    }
-
-    public function update(UpdateCoverLetterRequest $request, JobOffer $jobOffer): RedirectResponse
-    {
-        DB::transaction(function () use ($request, $jobOffer): void {
-            $offer = JobOffer::lockForUpdate()->findOrFail($jobOffer->id);
-            $offer->coverLetters()->expireInterrupted();
-            $letter = $offer->savedCoverLetter()->firstOrFail();
-
-            if ($offer->coverLetters()->active()->exists() || $letter->id !== $request->integer('revision_id')) {
-                throw ValidationException::withMessages(['cover_letter_body' => 'A newer draft is being prepared or has been saved. Refresh the offer before editing.']);
-            }
-
-            $body = $request->validated('cover_letter_body');
-            if ($letter->body !== $body) {
-                $offer->coverLetters()->create(['body' => $body, 'language' => $letter->language, 'status' => 'ready']);
-            }
-        }, attempts: 3);
-
-        return to_route('job-offers.show', $jobOffer);
+        return back(fallback: route('job-offers.index'));
     }
 
     public function text(Request $request, JobOffer $jobOffer): Response
     {
-        return response($this->revision($request, $jobOffer)->body, 200, [
+        abort_if($jobOffer->cover_letter_version === null, 404);
+        abort_unless($this->showsCurrentDraft($request, $jobOffer), 409, self::STALE_DRAFT_MESSAGE);
+
+        return response($jobOffer->cover_letter_body, 200, [
             'Content-Type' => 'text/plain; charset=UTF-8',
             'Cache-Control' => 'private, no-store',
         ]);
@@ -82,20 +74,24 @@ class JobOfferCoverLetterController extends Controller
 
     public function download(Request $request, JobOffer $jobOffer, CoverLetterTemplate $template): Response|RedirectResponse
     {
-        $letter = $this->revision($request, $jobOffer);
+        abort_if($jobOffer->cover_letter_version === null, 404);
         $disk = Storage::disk('local');
         $path = $request->user()->coverLetterTemplatePath();
 
         try {
+            if (! $this->showsCurrentDraft($request, $jobOffer)) {
+                throw new RuntimeException(self::STALE_DRAFT_MESSAGE);
+            }
+
             if (! $disk->fileExists($path)) {
                 throw new RuntimeException('Upload a DOCX template in Settings to download a PDF.');
             }
 
-            $pdf = $template->pdf($disk->path($path), $letter->body);
+            $pdf = $template->pdf($disk->path($path), $jobOffer->cover_letter_body);
         } catch (RuntimeException $exception) {
             Inertia::flash('cover_letter_error', $exception->getMessage());
 
-            return back(fallback: route('job-offers.show', $jobOffer));
+            return back(fallback: route('job-offers.index'));
         }
 
         $filename = Str::limit(Str::slug("{$jobOffer->employer} {$jobOffer->title}"), 120, '');
@@ -108,12 +104,8 @@ class JobOfferCoverLetterController extends Controller
         ]);
     }
 
-    private function revision(Request $request, JobOffer $offer): CoverLetter
+    private function showsCurrentDraft(Request $request, JobOffer $offer): bool
     {
-        if ($request->has('revision')) {
-            return $offer->coverLetters()->where('status', 'ready')->findOrFail($request->integer('revision'));
-        }
-
-        return $offer->savedCoverLetter()->firstOrFail();
+        return $request->query('version') === $offer->cover_letter_version;
     }
 }

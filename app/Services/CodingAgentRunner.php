@@ -19,35 +19,6 @@ class CodingAgentRunner
         return $path && is_file($path) && is_executable($path) ? $path : null;
     }
 
-    public function availability(CodingAgent $agent): string
-    {
-        $executable = $this->executable($agent);
-        if ($executable === null) {
-            return 'missing';
-        }
-
-        if ($agent === CodingAgent::Codex) {
-            try {
-                $login = Process::path(sys_get_temp_dir())->env($this->isolatedEnvironment())
-                    ->timeout(3)->run([$executable, 'login', 'status']);
-            } catch (ProcessTimedOutException|ProcessRuntimeException) {
-                return 'check_failed';
-            }
-
-            if ($login->failed()) {
-                $message = $login->output().' '.$login->errorOutput();
-
-                return Str::contains($message, ['not logged in', 'not signed in'], ignoreCase: true)
-                    ? 'sign_in_required'
-                    : 'check_failed';
-            }
-
-            return 'available';
-        }
-
-        return 'installed';
-    }
-
     public function run(CodingAgent $agent, string $prompt, float $deadline, bool $browse): array
     {
         $executable = $this->executable($agent)
@@ -101,6 +72,12 @@ class CodingAgentRunner
             }
 
             if ($process->failed()) {
+                if ($agent === CodingAgent::Codex && Str::contains(
+                    $process->errorOutput(), ['not logged in', 'not signed in', '401 Unauthorized'], ignoreCase: true,
+                )) {
+                    throw new CodingAgentException('Sign in to Codex on the queue worker and try again.');
+                }
+
                 throw new CodingAgentException("{$agent->name} could not complete its task. Check the worker’s agent login and configuration.");
             }
 

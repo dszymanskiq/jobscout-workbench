@@ -9,8 +9,10 @@ export type Offer = {
     jobType?: { id: number; name: string };
     searchRunId: number;
     sentAt?: string | null;
-    coverLetterRevisionId?: number | null;
-    coverLetter?: CoverLetterState;
+    postingLanguage: string | null;
+    coverLetterVersion: string | null;
+    coverLetterStatus: 'queued' | 'running' | 'ready' | 'failed' | null;
+    coverLetterError: string | null;
     title: string;
     employer: string;
     source: string | null;
@@ -27,20 +29,7 @@ export type Offer = {
     application: { status: string; url: string | null } | null;
 };
 
-type CoverLetterState = {
-    status: 'queued' | 'running' | 'ready' | 'failed' | null;
-    error: string | null;
-};
-
-export type CoverLetter = CoverLetterState & {
-    saved: { id: number; body: string; language: string } | null;
-    postingLanguage: string | null;
-    employerLanguage: string | null;
-    maxLength: number;
-    employerLimit: number | null;
-};
-
-export function isGeneratingCoverLetter(status: CoverLetterState['status'] | undefined) {
+export function isGeneratingCoverLetter(status: Offer['coverLetterStatus']) {
     return status === 'queued' || status === 'running';
 }
 

@@ -81,8 +81,6 @@ class JobSearchTest extends TestCase
             'fit' => '<b>Laravel duties fit.</b>',
             'follow_up' => '<b>Confirm office frequency.</b>',
             'posting_language' => '<b>Polish</b>',
-            'cover_letter_language' => 'English',
-            'cover_letter_max_length' => 1500,
             'salary' => ['currency' => '<b>PLN</b>', 'value' => ['minValue' => 100, 'unitText' => '<i>HOUR</i>']],
             'application' => ['status' => 'unverified', 'url' => 'ftp://board.example/apply'],
         ];
@@ -113,8 +111,6 @@ class JobSearchTest extends TestCase
         $this->assertSame('Laravel duties fit.', $offer->evidence['fit']);
         $this->assertSame('Confirm office frequency.', $offer->evidence['follow_up']);
         $this->assertSame('Polish', $offer->evidence['posting_language']);
-        $this->assertSame('English', $offer->evidence['cover_letter_language']);
-        $this->assertSame(1500, $offer->evidence['cover_letter_max_length']);
         $this->assertSame('PLN', $offer->evidence['salary']['currency']);
         $this->assertSame(100, $offer->evidence['salary']['value']['minValue']);
         $this->assertSame('HOUR', $offer->evidence['salary']['value']['unitText']);

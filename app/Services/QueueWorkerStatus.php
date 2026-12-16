@@ -9,9 +9,7 @@ class QueueWorkerStatus
 {
     private const KEY = 'jobscout:queue-worker';
 
-    private array $agentStatuses = [];
-
-    private int $checkAgentsAt = 0;
+    private array $installedAgents = [];
 
     private int $heartbeatAt = 0;
 
@@ -22,17 +20,15 @@ class QueueWorkerStatus
             return;
         }
 
-        if ($now >= $this->checkAgentsAt) {
-            $this->agentStatuses = [];
+        if ($now >= $this->heartbeatAt) {
             foreach (CodingAgent::cases() as $agent) {
-                $this->agentStatuses[$agent->value] = $runner->availability($agent);
+                $this->installedAgents[$agent->value] = $runner->executable($agent) !== null;
             }
-            $this->checkAgentsAt = $now + 30;
+            $this->heartbeatAt = $now + 5;
         }
 
         // A worker cannot publish another heartbeat while it is handling a job.
-        $this->publish($this->agentStatuses, ($jobTimeout ?? 0) + 20);
-        $this->heartbeatAt = $now + 5;
+        $this->publish($this->installedAgents, ($jobTimeout ?? 0) + 20);
     }
 
     public function publish(array $agents, int $seconds = 20): void
@@ -67,9 +63,7 @@ class QueueWorkerStatus
 
         return match (true) {
             $agents === null => 'Queue worker unavailable. Start the JobScout worker and try again.',
-            in_array($agents[$agent->value] ?? null, ['available', 'installed'], true) => null,
-            ($agents[$agent->value] ?? null) === 'sign_in_required' => "Sign in to {$agent->name} on the queue worker and try again.",
-            ($agents[$agent->value] ?? null) === 'check_failed' => "Could not check {$agent->name} on the queue worker. Check its configuration and try again.",
+            ($agents[$agent->value] ?? false) === true => null,
             default => "Install {$agent->name} on the queue worker or choose another agent in Settings.",
         };
     }

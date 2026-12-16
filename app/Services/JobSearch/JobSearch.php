@@ -120,7 +120,7 @@ class JobSearch
             'follow_up' => $this->text($candidate['follow_up'] ?? null, 1000),
             'published' => $this->text($candidate['published'] ?? null, 100),
             'deadline' => $this->text($candidate['deadline'] ?? null, 100),
-            ...JobOffer::coverLetterEvidence($candidate),
+            'posting_language' => $this->text($candidate['posting_language'] ?? null, 80),
             'location' => $this->details((array) ($candidate['location'] ?? [])),
             'employment_type' => $this->details($candidate['employment_type'] ?? null),
             'salary' => $this->details($candidate['salary'] ?? null),

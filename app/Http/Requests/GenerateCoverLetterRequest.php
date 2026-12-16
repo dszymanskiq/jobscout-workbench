@@ -3,11 +3,18 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class GenerateCoverLetterRequest extends FormRequest
 {
     public function rules(): array
     {
-        return ['revision_id' => ['nullable', 'integer', 'min:1']];
+        return [
+            'version' => ['nullable', 'uuid'],
+            'posting_language' => [
+                Rule::requiredIf($this->route('jobOffer')->postingLanguage() === null),
+                'nullable', 'string', 'max:80',
+            ],
+        ];
     }
 }

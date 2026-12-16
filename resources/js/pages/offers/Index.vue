@@ -23,7 +23,7 @@ const props = defineProps<{
 
 const form = useForm({ ...props.filters });
 const page = usePage();
-const hasPendingLetters = computed(() => props.offers.data.some((offer) => isGeneratingCoverLetter(offer.coverLetter?.status)));
+const hasPendingLetters = computed(() => props.offers.data.some((offer) => isGeneratingCoverLetter(offer.coverLetterStatus)));
 const { start, stop } = usePoll(2000, { only: ['offers', 'queueWorkerOnline'] }, { autoStart: false });
 
 watch(hasPendingLetters, (value) => value ? start() : stop(), { immediate: true });
