@@ -61,7 +61,7 @@ A worker outside Sail can run `php artisan queue:work job-searches` against the 
 
 Use a job board’s filtered listing URL as its starting URL or optional **Search URL**. The worker follows public listing pages and standard next-page links, reads structured `JobPosting` evidence, and asks the selected agent to assess the fit. Sites that require browser interaction, block access, or offer no supported listing markup can produce partial coverage. When broader scope is disabled, both listing and application checks stay on the hostnames configured for the run. Enabling broader scope also permits following public links to other sites. For additional web discovery, configure `SEARCH_DISCOVERY_URL` as a public HTML search endpoint with a `{query}` placeholder.
 
-The **Today** total uses `SEARCH_REPORTING_TIMEZONE` (defaults to `Europe/Warsaw`). Each run stores its scope, offer cap, source coverage, and finish reason.
+The **Today** total uses `SEARCH_REPORTING_TIMEZONE` (defaults to `Europe/Warsaw`). Each run stores its scope, offer cap, source coverage, and finish reason. Open **View details** in the dashboard’s **Last search** column to see the saved offers and the settings used for that run.
 
 ## Cover letter template
 

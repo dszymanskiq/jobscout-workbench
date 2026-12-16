@@ -123,6 +123,50 @@ class JobSearchTest extends TestCase
         $this->post(route('job-types.search-runs.store', $type))->assertNotFound();
     }
 
+    public function test_run_details_show_only_to_the_owner_and_include_the_saved_profile_coverage_and_offers(): void
+    {
+        $owner = User::factory()->create();
+        $type = JobType::create(['name' => 'Current name']);
+        $run = $this->runFor($type, 3);
+        $run->update([
+            'user_id' => $owner->id,
+            'profile' => ['name' => 'Name at search time', 'exclusions' => ['Office only']],
+            'status' => 'completed',
+            'finish_reason' => 'sources_exhausted',
+            'coverage' => [['name' => 'Board', 'status' => 'exhausted']],
+            'started_at' => now()->subMinute(),
+            'finished_at' => now(),
+        ]);
+        $run->offers()->create([
+            'job_type_id' => $type->id,
+            'title' => 'Developer',
+            'employer' => 'Employer',
+            'listing_url' => 'https://board.example/jobs/one',
+            'url_hash' => hash('sha256', 'url'),
+            'posting_fingerprint' => hash('sha256', 'posting'),
+            'evidence' => ['fit' => 'Laravel duties fit.'],
+            'admitted_at' => now(),
+        ]);
+
+        $url = route('job-search-runs.show', $run, absolute: false);
+        $this->get($url)->assertRedirectToRoute('login');
+        $this->actingAs(User::factory()->create())->get($url)->assertForbidden();
+
+        $this->actingAs($owner)->withoutVite()->get(route('home'))
+            ->assertInertia(fn (Assert $page) => $page->where('jobTypes.0.lastSearch.url', $url));
+
+        $this->get($url)->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('job-search-runs/Show')
+                ->where('run.profile.name', 'Name at search time')
+                ->where('run.profile.exclusions', ['Office only'])
+                ->where('run.reason', 'sources_exhausted')
+                ->where('run.coverage.0.status', 'exhausted')
+                ->where('run.offerCount', 1)
+                ->where('offers.data.0.title', 'Developer')
+                ->where('offers.data.0.fit', 'Laravel duties fit.'));
+    }
+
     private function runFor(JobType $type, int $cap): JobSearchRun
     {
         return $type->searchRuns()->create([

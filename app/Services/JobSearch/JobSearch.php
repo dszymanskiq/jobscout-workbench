@@ -58,6 +58,7 @@ class JobSearch
                 }
 
                 $source['status'] = 'searching';
+                $run->update(['coverage' => $coverage]);
                 $this->searchSource($run, $source, $run->sources[$index]['id'] === null, $hosts, $remaining, $deadline);
                 $run->update(['coverage' => $coverage]);
             }

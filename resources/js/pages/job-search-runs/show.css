@@ -1,0 +1,210 @@
+.run-page {
+    max-width: 64rem;
+}
+
+.back-link,
+.run-card a,
+.offer-pagination a {
+    color: #234b36;
+    text-underline-offset: 0.18em;
+}
+
+.back-link {
+    display: inline-block;
+    margin-bottom: 1.15rem;
+    font-size: 0.875rem;
+    font-weight: 650;
+}
+
+.run-heading,
+.card-heading,
+.offer-pagination {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 0.65rem 1rem;
+}
+
+.run-heading {
+    align-items: flex-end;
+    margin-bottom: 1.1rem;
+}
+
+.run-number,
+.muted,
+.source-url,
+.source-status,
+dt {
+    color: #45554a;
+    font-size: 0.8rem;
+}
+
+.run-number,
+h1,
+h2,
+h3,
+dd {
+    margin: 0;
+}
+
+h1 {
+    font-size: clamp(1.75rem, 5vw, 2.8rem);
+    letter-spacing: -0.035em;
+    overflow-wrap: anywhere;
+}
+
+h2 {
+    margin-bottom: 0.8rem;
+    font-size: 1.25rem;
+}
+
+h3 {
+    font-size: 1rem;
+    font-weight: 650;
+}
+
+.status-pill {
+    border: 1px solid #b6dacc;
+    border-radius: 2rem;
+    padding: 0.35rem 0.75rem;
+    color: #155739;
+    background: #e7f5ed;
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+
+.status-failed {
+    border-color: #e8c1bd;
+    color: #8d2922;
+    background: #fff3f1;
+}
+
+.run-summary,
+.run-card {
+    border: 1px solid #d5dfd5;
+    border-radius: 0.75rem;
+    background: #fff;
+}
+
+.run-summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+    gap: 0.9rem 1.5rem;
+    margin: 0;
+    padding: 1rem;
+}
+
+.run-summary dd {
+    font-size: 1rem;
+    font-weight: 650;
+}
+
+.run-summary dd span,
+.run-summary .duration {
+    color: #45554a;
+    font-size: 0.8rem;
+    font-weight: 500;
+}
+
+.run-summary .duration {
+    display: block;
+}
+
+section,
+.profile-card {
+    margin-top: 1.5rem;
+}
+
+.coverage-list,
+.offers-list {
+    display: grid;
+    gap: 0.65rem;
+}
+
+.run-card {
+    min-width: 0;
+    padding: 0.9rem 1rem;
+}
+
+.card-heading > div {
+    min-width: 0;
+}
+
+.source-url,
+.run-card a {
+    overflow-wrap: anywhere;
+}
+
+.source-status {
+    border-radius: 0.3rem;
+    padding: 0.18rem 0.4rem;
+    background: #edf2eb;
+    font-weight: 600;
+}
+
+.source-stats,
+.offer-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.55rem 1.5rem;
+    margin: 0.7rem 0 0;
+    font-size: 0.875rem;
+}
+
+.source-notes,
+.run-card .muted,
+.offer-employer {
+    margin: 0.35rem 0 0;
+}
+
+.offer-employer,
+.fit {
+    color: #35433a;
+    font-size: 0.9rem;
+}
+
+.fit,
+.offer-description {
+    margin: 0.7rem 0 0;
+}
+
+.offer-description {
+    border-top: 1px solid #dce5dc;
+    padding-top: 0.65rem;
+    font-size: 0.85rem;
+}
+
+summary {
+    width: fit-content;
+    cursor: pointer;
+    color: #234b36;
+    font-weight: 650;
+}
+
+.lead-reason {
+    display: block;
+    margin-bottom: 0.4rem;
+}
+
+.profile-card dl {
+    display: grid;
+    gap: 0.8rem;
+    margin-bottom: 0;
+}
+
+.profile-card dd {
+    white-space: pre-line;
+}
+
+.profile-card ul {
+    margin: 0;
+    padding-left: 1.15rem;
+}
+
+.offer-pagination {
+    justify-content: center;
+    align-items: center;
+    margin-top: 1rem;
+    font-size: 0.875rem;
+}

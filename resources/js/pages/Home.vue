@@ -2,9 +2,11 @@
 import { Head, Link, router, usePage, usePoll } from '@inertiajs/vue3';
 import { computed, reactive, watch } from 'vue';
 import PanelLayout from '../components/PanelLayout.vue';
+import { resultLabel } from './job-search-runs/status';
 
 type FinishedRun = {
     count: number;
+    url: string | null;
     agent: string;
     status: 'completed' | 'failed';
     reason: string;
@@ -21,6 +23,7 @@ const props = defineProps<{
         allTime: number;
         today: number;
         activeRun: 'queued' | 'running' | null;
+        activeRunUrl: string | null;
         lastSearch: FinishedRun | null;
     }[];
 }>();
@@ -49,17 +52,6 @@ function runSearch(id: number) {
     });
 }
 
-function resultLabel(run: FinishedRun) {
-    switch (run.reason) {
-        case 'limit_reached': return 'Limit reached';
-        case 'sources_exhausted': return 'Search complete';
-        case 'partial_coverage': return 'Partial coverage';
-        case 'time_budget': return 'Time limit reached';
-        case 'agent_unavailable': return `${run.agent} unavailable`;
-        case 'agent_failure': return `${run.agent} failed`;
-        default: return run.status === 'failed' ? 'Search failed' : 'Finished';
-    }
-}
 </script>
 
 <template>
@@ -98,11 +90,23 @@ function resultLabel(run: FinishedRun) {
                                     <span class="run-status" :class="{ 'run-failed': jobType.lastSearch.status === 'failed' }">
                                         {{ resultLabel(jobType.lastSearch) }}
                                     </span>
+                                    <Link
+                                        v-if="jobType.lastSearch.url"
+                                        :href="jobType.lastSearch.url"
+                                        class="details-link"
+                                        :aria-label="'View last search details for ' + jobType.name"
+                                    >View details</Link>
                                     <time class="run-time" :datetime="jobType.lastSearch.finishedAt">
                                         {{ timeFormat.format(new Date(jobType.lastSearch.finishedAt)) }}
                                     </time>
                                 </template>
                                 <span v-else aria-label="No finished search">—</span>
+                                <Link
+                                    v-if="jobType.activeRunUrl"
+                                    :href="jobType.activeRunUrl"
+                                    class="details-link"
+                                    :aria-label="'View current search for ' + jobType.name"
+                                >View current run</Link>
                             </td>
                             <td>
                                 <button
