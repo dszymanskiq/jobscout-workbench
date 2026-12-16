@@ -3,6 +3,7 @@
 namespace App\Services\JobSearch;
 
 use Dom\HTMLDocument;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Str;
 use Throwable;
@@ -30,15 +31,24 @@ class JobPage
         }
 
         $posting = $postings[0];
-        $title = self::plain($posting['title'] ?? null, 255);
-        $employer = self::plain(data_get($posting, 'hiringOrganization.name'), 255);
-        $description = self::plain($posting['description'] ?? null, 5500);
-        $deadline = self::plain($posting['validThrough'] ?? null, 100);
+        $text = Arr::map([
+            'title' => $posting['title'] ?? null,
+            'employer' => data_get($posting, 'hiringOrganization.name'),
+            'description' => $posting['description'] ?? null,
+            'published' => $posting['datePosted'] ?? null,
+            'deadline' => $posting['validThrough'] ?? null,
+            'posting_id' => data_get($posting, 'identifier.value'),
+        ], fn ($value, $field) => PlainText::from($value, match ($field) {
+            'description' => 5500,
+            'published', 'deadline' => 100,
+            default => 255,
+        }));
 
-        if ($title === '' || $employer === '' || $description === '') {
+        if ($text['title'] === null || $text['employer'] === null || $text['description'] === null) {
             return null;
         }
 
+        $deadline = $text['deadline'];
         $apply = $this->application();
         $main = $this->document->querySelector('main');
         if ($main && preg_match(
@@ -48,7 +58,7 @@ class JobPage
             return null;
         }
 
-        if ($deadline !== '') {
+        if ($deadline !== null) {
             try {
                 $expires = Date::parse($deadline);
                 if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $deadline)) {
@@ -65,13 +75,7 @@ class JobPage
             return null;
         }
 
-        return [
-            'listing_status' => 'open',
-            'title' => $title,
-            'employer' => $employer,
-            'description' => $description,
-            'published' => $posting['datePosted'] ?? null,
-            'deadline' => $deadline ?: null,
+        $details = self::normalizeDetails([
             'location' => [
                 'places' => $posting['jobLocation'] ?? [],
                 'requirements' => $posting['applicantLocationRequirements'] ?? [],
@@ -79,7 +83,12 @@ class JobPage
             ],
             'employment_type' => $posting['employmentType'] ?? null,
             'salary' => $posting['baseSalary'] ?? null,
-            'posting_id' => self::plain(data_get($posting, 'identifier.value'), 255) ?: null,
+        ]);
+
+        return [
+            'listing_status' => 'open',
+            ...$text,
+            ...$details,
             'application' => $apply,
         ];
     }
@@ -181,7 +190,7 @@ class JobPage
         $button = false;
 
         foreach ($this->document->querySelectorAll('a[href], button') as $control) {
-            $label = Str::lower(self::plain($control->textContent, 100));
+            $label = Str::lower(Str::squish($control->textContent));
             if (! preg_match('/^(apply( now| for this job)?|aplikuj( teraz)?|złóż aplikację)$/u', $label)) {
                 continue;
             }
@@ -199,20 +208,13 @@ class JobPage
         return ['status' => $button ? 'interactive_button' : 'unverified', 'url' => null];
     }
 
-    private static function plain(mixed $value, int $length): string
+    private static function normalizeDetails(mixed $value): mixed
     {
-        if (! is_string($value)) {
-            return '';
-        }
-
-        $text = Str::of($value)
-            ->replaceMatches('~</(?:p|li|div|h[1-6])>|<br\s*/?>~i', ' ')
-            ->stripTags()
-            ->value();
-
-        return Str::of(html_entity_decode($text, ENT_QUOTES | ENT_HTML5))
-            ->squish()
-            ->limit($length, '')
-            ->value();
+        return match (true) {
+            is_array($value) => array_map(self::normalizeDetails(...), $value),
+            is_string($value) => PlainText::from($value),
+            is_float($value) && ! is_finite($value) => null,
+            default => $value,
+        };
     }
 }

@@ -104,11 +104,11 @@ PROMPT;
             foreach ((array) ($result['decisions'] ?? []) as $decision) {
                 $id = $decision['id'] ?? null;
                 $choice = $decision['result'] ?? null;
-                $reason = $decision['reason'] ?? null;
+                $reason = PlainText::from($decision['reason'] ?? null, 500);
                 if (is_int($id) && isset($listings[$id]) && ! isset($decisions[$id])
-                    && is_string($reason) && trim($reason) !== ''
+                    && $reason !== null
                     && in_array($choice, ['match', 'excluded', 'uncertain'], true)) {
-                    $decisions[$id] = ['result' => $choice, 'reason' => Str::limit($reason, 500)];
+                    $decisions[$id] = ['result' => $choice, 'reason' => $reason];
                 }
             }
 

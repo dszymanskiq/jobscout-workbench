@@ -215,6 +215,16 @@ class JobSearch
             }
         }
 
+        $application = $listing['application'];
+        if ($application['status'] === 'link_present') {
+            $application['url'] = $this->web->normalize($application['url'], $page['url']);
+        } elseif ($application['status'] === 'email_gate') {
+            $address = rawurldecode(explode('?', substr($application['url'], 7), 2)[0]);
+            $application['url'] = filter_var($address, FILTER_VALIDATE_EMAIL) ? 'mailto:'.$address : null;
+        }
+
+        $listing['application'] = $application;
+
         return $listing + ['url' => $url, 'checked_url' => $page['url']];
     }
 
@@ -268,7 +278,7 @@ class JobSearch
             return $application;
         }
 
-        $url = $this->web->normalize($application['url'], $candidate['checked_url']);
+        $url = $application['url'];
         try {
             $response = $url ? $this->web->get($url, $hosts, $deadline) : null;
         } catch (RuntimeException) {

@@ -17,7 +17,7 @@ class JobSearchAgentTest extends TestCase
     {
         config(['search.executables.'.$agent->value => PHP_BINARY]);
 
-        $decisions = [['id' => 0, 'result' => 'match', 'reason' => 'Laravel duties fit.']];
+        $decisions = [['id' => 0, 'result' => 'match', 'reason' => '<b>Laravel</b>&nbsp;duties fit.']];
         $output = json_encode(['decisions' => $decisions]);
 
         Process::fake(function (PendingProcess $process) use ($agent, $output) {
