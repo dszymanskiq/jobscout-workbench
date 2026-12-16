@@ -10,7 +10,6 @@ use App\Models\JobSource;
 use App\Models\JobType;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -58,16 +57,6 @@ class JobSearchRunController extends Controller
                 ->values()
                 ->toArray();
 
-            $discovery = config('search.discovery_url');
-            if ($type->allow_other_websites && $discovery) {
-                $sources[] = [
-                    'id' => null,
-                    'name' => 'Web search',
-                    'url' => str_replace('{query}', rawurlencode($type->name.' jobs'), $discovery),
-                    'search_url' => null,
-                ];
-            }
-
             if ($sources === []) {
                 throw ValidationException::withMessages([
                     'search' => 'Enable a job source before running this search.',
@@ -82,7 +71,7 @@ class JobSearchRunController extends Controller
                 'sources' => $sources,
             ]);
 
-            Bus::dispatch(new RunJobSearch($run->id));
+            RunJobSearch::dispatch($run->id);
         }, attempts: 3);
 
         return to_route('home');

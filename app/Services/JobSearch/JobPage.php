@@ -91,12 +91,41 @@ class JobPage
 
     public function next(): ?string
     {
-        return $this->document
-            ->querySelector('[rel="next"][href], a[aria-label="Next page" i], a[aria-label="Następna strona" i]')
-            ?->getAttribute('href');
+        $next = $this->document->querySelector(
+            '[rel="next"][href], a[aria-label="Next page" i], a[aria-label="Następna strona" i],'
+            .' nav[aria-label="Pagination" i] a[aria-label="Next" i]',
+        );
+
+        if ($next) {
+            return $next->getAttribute('href');
+        }
+
+        $pagination = $this->document->querySelector('nav[aria-label="Pagination" i], nav[aria-label="Paginacja" i]');
+        $current = trim($pagination?->querySelector('[aria-current="page"]')?->textContent ?? '');
+        if ($pagination && ctype_digit($current)) {
+            foreach ($pagination->querySelectorAll('a[href]') as $link) {
+                if (trim($link->textContent) === (string) ((int) $current + 1)) {
+                    return $link->getAttribute('href');
+                }
+            }
+        }
+
+        return null;
     }
 
-    public function candidates(bool $discovery): array
+    public function hasMoreListings(): bool
+    {
+        foreach ($this->document->querySelectorAll('button:not([disabled]):not([aria-disabled="true"])') as $button) {
+            $label = $button->getAttribute('aria-label') ?: $button->textContent;
+            if (preg_match('/^(next page|load more(?: jobs| offers)?|show more(?: jobs| offers)?|następna strona|pokaż więcej ofert)$/iu', Str::squish($label))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function candidates(): array
     {
         $links = [];
 
@@ -114,7 +143,7 @@ class JobPage
         if ($links === []) {
             foreach ($this->document->querySelectorAll('main a[href], article a[href], a[itemprop="url"]') as $link) {
                 $href = $link->getAttribute('href');
-                if ($discovery || preg_match('~/(?:job-offer|jobs|careers|vacancies|oferta|oferta-pracy)/[^/?#]+~i', $href)) {
+                if (preg_match('~/(?:job-offer|jobs|careers|vacancies|oferta|oferta-pracy)/[^/?#]+~i', $href)) {
                     $links[] = $href;
                 }
             }

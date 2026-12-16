@@ -2,19 +2,13 @@
 
 namespace App\Services\JobSearch;
 
-use App\Models\JobOffer;
 use App\Models\JobSearchRun;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use RuntimeException;
 
 class JobSearch
 {
-    private const MAX_INDEX_PAGES = 4;
-
-    private const MAX_CARDS_PER_SOURCE = 30;
-
     private const BATCH_SIZE = 6;
 
     public function __construct(private PublicJobWeb $web, private JobSearchAgent $agent) {}
@@ -50,7 +44,7 @@ class JobSearch
         }
 
         try {
-            foreach ($coverage as $index => &$source) {
+            foreach ($coverage as &$source) {
                 if ($remaining === 0 || microtime(true) >= $deadline) {
                     $source['status'] = 'skipped';
 
@@ -59,7 +53,7 @@ class JobSearch
 
                 $source['status'] = 'searching';
                 $run->update(['coverage' => $coverage]);
-                $this->searchSource($run, $source, $run->sources[$index]['id'] === null, $hosts, $remaining, $deadline);
+                $this->searchSource($run, $source, $hosts, $remaining, $deadline);
                 $run->update(['coverage' => $coverage]);
             }
             unset($source);
@@ -70,7 +64,7 @@ class JobSearch
                 collect($coverage)->contains(fn (array $source) => $source['status'] !== 'exhausted') => 'partial_coverage',
                 default => 'sources_exhausted',
             };
-        } catch (RuntimeException $exception) {
+        } catch (JobSearchAgentException $exception) {
             $timedOut = microtime(true) >= $deadline;
             $status = $timedOut ? 'completed' : 'failed';
             $reason = $timedOut ? 'time_budget' : 'agent_failure';
@@ -90,52 +84,61 @@ class JobSearch
     private function searchSource(
         JobSearchRun $run,
         array &$source,
-        bool $discovery,
         array $hosts,
         int &$remaining,
         float $deadline,
     ): void {
         $indexUrl = $source['url'];
-        $visited = [];
+        $pageHosts = $hosts;
+        $visitedPages = [];
+        $visitedListings = [];
         $batch = [];
-        $limited = false;
 
-        while ($indexUrl && $remaining > 0 && microtime(true) < $deadline
-            && $source['pages'] < self::MAX_INDEX_PAGES && $source['reviewed'] < self::MAX_CARDS_PER_SOURCE) {
-            if (isset($visited[$indexUrl])) {
-                $limited = true;
+        while ($indexUrl && $remaining > 0 && microtime(true) < $deadline) {
+            if (isset($visitedPages[$indexUrl])) {
+                $this->note($source, 'Pagination returned to a page already checked.');
                 break;
             }
 
-            $visited[$indexUrl] = true;
             try {
-                $index = $this->web->get($indexUrl, $hosts, $deadline);
+                $index = $this->web->get($indexUrl, $pageHosts, $deadline);
             } catch (RuntimeException $exception) {
                 $this->note($source, $exception->getMessage());
                 break;
             }
 
+            if ($index['status'] !== 200) {
+                $this->note($source, 'The source page is unavailable (HTTP '.$index['status'].').');
+                break;
+            }
+
+            if (isset($visitedPages[$index['url']])) {
+                $this->note($source, 'Pagination redirected to a page already checked.');
+                break;
+            }
+
             $source['pages']++;
+            $visitedPages[$indexUrl] = $visitedPages[$index['url']] = true;
+            $pageHosts = [parse_url($index['url'], PHP_URL_HOST)];
             $page = new JobPage($index['url'], $index['body']);
             $listing = $page->listing();
-            $links = $listing ? [$index['url']] : $page->candidates($discovery);
+            $links = $listing ? [$index['url']] : $page->candidates();
 
             if ($links === [] && ! $page->hasJobList()) {
                 $this->note($source, 'No supported job list or active posting was available on this page.');
             }
 
             foreach ($links as $link) {
-                if ($source['reviewed'] >= self::MAX_CARDS_PER_SOURCE || microtime(true) >= $deadline) {
-                    $limited = true;
+                if (microtime(true) >= $deadline) {
                     break;
                 }
 
                 $url = $this->web->normalize($link, $index['url']);
-                if ($url === null || (isset($visited[$url]) && $listing === null)) {
+                if ($url === null || isset($visitedListings[$url])) {
                     continue;
                 }
 
-                $visited[$url] = true;
+                $visitedListings[$url] = true;
                 $source['reviewed']++;
                 $candidate = $listing
                     ? $this->candidate($index, $page, $listing)
@@ -157,6 +160,10 @@ class JobSearch
 
             $next = $page->next();
             $indexUrl = $next ? $this->web->normalize($next, $index['url']) : null;
+
+            if ($remaining > 0 && (($next && ! $indexUrl) || (! $next && $page->hasMoreListings()))) {
+                $this->note($source, 'This source has more listings without a supported next-page URL.');
+            }
         }
 
         if ($batch !== [] && $remaining > 0 && microtime(true) < $deadline) {
@@ -166,7 +173,7 @@ class JobSearch
         $source['status'] = match (true) {
             $remaining === 0 => 'limit_reached',
             $source['pages'] === 0 => 'unavailable',
-            $limited || $indexUrl !== null || $source['notes'] !== [] || microtime(true) >= $deadline => 'partial',
+            $indexUrl !== null || $source['notes'] !== [] || microtime(true) >= $deadline => 'partial',
             default => 'exhausted',
         };
     }
@@ -195,10 +202,18 @@ class JobSearch
 
     private function candidate(array $page, JobPage $document, array $listing): array
     {
+        $url = $page['url'];
         $canonical = $document->canonical();
-        $canonical = $canonical ? $this->web->normalize($canonical, $page['url']) : null;
-        $url = $canonical && parse_url($canonical, PHP_URL_HOST) === parse_url($page['url'], PHP_URL_HOST)
-            ? $canonical : $page['url'];
+        $canonical = $canonical ? $this->web->normalize($canonical, $url) : null;
+
+        if ($canonical && parse_url($canonical, PHP_URL_HOST) === parse_url($url, PHP_URL_HOST)) {
+            $dropsQuery = parse_url($canonical, PHP_URL_PATH) === parse_url($url, PHP_URL_PATH)
+                && parse_url($url, PHP_URL_QUERY) && ! parse_url($canonical, PHP_URL_QUERY);
+
+            if (! $dropsQuery) {
+                $url = $canonical;
+            }
+        }
 
         return $listing + ['url' => $url, 'checked_url' => $page['url']];
     }
@@ -241,7 +256,7 @@ class JobSearch
                 $source['admitted']++;
             } else {
                 $source['duplicates']++;
-                $this->recordLead($source, $candidate, 'Matches an existing posting identity.');
+                $this->recordLead($source, $candidate, 'Matches a listing URL already saved.');
             }
         }
     }
@@ -272,31 +287,23 @@ class JobSearch
 
     private function admit(JobSearchRun $run, array $candidate): bool
     {
-        $identity = $candidate['posting_id'] ? parse_url($candidate['url'], PHP_URL_HOST).'|'.$candidate['posting_id'] : null;
-        $fingerprint = Str::lower(Str::squish(implode('|', [
-            $candidate['employer'], $candidate['title'], $candidate['description'],
-            json_encode($candidate['location'], JSON_INVALID_UTF8_SUBSTITUTE),
-        ])));
-
         try {
-            return DB::transaction(function () use ($run, $candidate, $identity, $fingerprint): bool {
+            return DB::transaction(function () use ($run, $candidate): bool {
                 $locked = JobSearchRun::query()->lockForUpdate()->findOrFail($run->id);
 
                 if ($locked->status !== 'running' || $locked->offers()->count() >= $locked->max_results) {
                     return false;
                 }
 
-                $locked->offers()->save(new JobOffer([
+                $locked->offers()->create([
                     'job_type_id' => $run->job_type_id,
                     'title' => $candidate['title'],
                     'employer' => $candidate['employer'],
                     'listing_url' => $candidate['url'],
                     'url_hash' => hash('sha256', $candidate['url']),
-                    'source_identity' => $identity ? hash('sha256', $identity) : null,
-                    'posting_fingerprint' => hash('sha256', $fingerprint),
                     'evidence' => $candidate,
                     'admitted_at' => now(),
-                ]));
+                ]);
 
                 return true;
             }, attempts: 3);

@@ -3,12 +3,12 @@
 namespace App\Services\JobSearch;
 
 use App\Enums\CodingAgent;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Str;
-use RuntimeException;
-use Symfony\Component\Process\Exception\ProcessTimedOutException;
+use Symfony\Component\Process\Exception\RuntimeException as ProcessRuntimeException;
 use Symfony\Component\Process\ExecutableFinder;
-use Symfony\Component\Process\Process;
 
 class JobSearchAgent
 {
@@ -23,7 +23,7 @@ class JobSearchAgent
     public function assess(CodingAgent $agent, array $profile, array $listings, float $deadline): array
     {
         $executable = $this->executable($agent)
-            ?? throw new RuntimeException("{$agent->name} is unavailable on the search worker.");
+            ?? throw new JobSearchAgentException("{$agent->name} is unavailable on the search worker.");
 
         $profile = array_diff_key($profile, ['allow_other_websites' => true]);
         $candidates = [];
@@ -45,7 +45,7 @@ PROMPT;
         $prompt .= "\n\n".json_encode(['profile' => $profile, 'candidates' => $candidates], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
 
         if (strlen($prompt) > 110_000) {
-            throw new RuntimeException('The search profile and evidence exceed the agent input limit. Shorten the job type’s search description or exclusions.');
+            throw new JobSearchAgentException('The search profile and evidence exceed the agent input limit. Shorten the job type’s search description or exclusions.');
         }
 
         $directory = sys_get_temp_dir().'/jobscout-agent-'.Str::random(24);
@@ -71,27 +71,31 @@ PROMPT;
                 ]],
             };
 
-            // Keep the worker's application and database environment out of the agent process.
-            $process = new Process($command, $directory, $environment + $this->isolatedEnvironment(), $input);
-            $remaining = $deadline - microtime(true);
-            if ($remaining <= 0) {
-                throw new RuntimeException('The search time budget was reached.');
+            $seconds = (int) ceil($deadline - microtime(true));
+            if ($seconds < 1) {
+                throw new JobSearchAgentException('The search time budget was reached.');
             }
 
             try {
-                $process->setTimeout(min(100, $remaining))->run();
-            } catch (ProcessTimedOutException) {
-                throw new RuntimeException("{$agent->name} exceeded the time budget.");
+                $process = Process::path($directory)
+                    ->env($environment + $this->isolatedEnvironment())
+                    ->input($input)
+                    ->timeout(min(100, $seconds))
+                    ->run($command);
+            } catch (ProcessTimedOutException $exception) {
+                throw new JobSearchAgentException("{$agent->name} exceeded the time budget.", previous: $exception);
+            } catch (ProcessRuntimeException $exception) {
+                throw new JobSearchAgentException("{$agent->name} could not start on the search worker.", previous: $exception);
             }
 
-            if (! $process->isSuccessful()) {
-                throw new RuntimeException("{$agent->name} could not complete its task. Check the worker’s agent login and configuration.");
+            if ($process->failed()) {
+                throw new JobSearchAgentException("{$agent->name} could not complete its task. Check the worker’s agent login and configuration.");
             }
 
             $output = match ($agent) {
                 CodingAgent::Codex => is_file($directory.'/result.json') ? File::get($directory.'/result.json') : '',
-                CodingAgent::Hermes => $process->getOutput(),
-                CodingAgent::OpenCode => $this->openCodeText($process->getOutput()),
+                CodingAgent::Hermes => $process->output(),
+                CodingAgent::OpenCode => $this->openCodeText($process->output()),
             };
             $output = preg_replace('/^\s*```(?:json)?\s*|\s*```\s*$/i', '', trim($output));
             $result = json_decode($output, true, 16);
@@ -109,7 +113,7 @@ PROMPT;
             }
 
             if (count($decisions) !== count($listings)) {
-                throw new RuntimeException("{$agent->name} returned incomplete or invalid decisions.");
+                throw new JobSearchAgentException("{$agent->name} returned incomplete or invalid decisions.");
             }
 
             return $decisions;

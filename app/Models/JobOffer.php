@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 
 #[Fillable([
     'job_type_id', 'title', 'employer', 'listing_url', 'url_hash',
-    'source_identity', 'posting_fingerprint', 'evidence', 'admitted_at',
+    'evidence', 'admitted_at',
 ])]
 class JobOffer extends Model
 {

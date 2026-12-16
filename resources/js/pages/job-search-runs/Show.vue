@@ -290,7 +290,7 @@ function webLink(value: string | null) {
             <details class="run-card profile-card">
                 <summary>Search profile used for this run</summary>
                 <dl>
-                    <div><dt>Website scope</dt><dd>{{ run.profile.allowOtherWebsites ? 'Job sources and other public websites' : 'Configured job sources only' }}</dd></div>
+                    <div><dt>Website scope</dt><dd>{{ run.profile.allowOtherWebsites ? 'Job sources and linked public websites' : 'Configured job sources only' }}</dd></div>
                     <div v-if="run.profile.criteria"><dt>Search description</dt><dd>{{ run.profile.criteria }}</dd></div>
                     <div v-if="run.profile.locations"><dt>Accepted locations</dt><dd>{{ run.profile.locations }}</dd></div>
                     <div v-if="run.profile.exclusions.length">

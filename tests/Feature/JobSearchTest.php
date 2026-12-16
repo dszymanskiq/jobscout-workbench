@@ -13,8 +13,10 @@ use App\Services\JobSearch\JobSearchAgent;
 use App\Services\JobSearch\PublicJobWeb;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\Process;
 use Inertia\Testing\AssertableInertia as Assert;
 use Mockery;
+use PDOException;
 use Tests\TestCase;
 
 class JobSearchTest extends TestCase
@@ -53,7 +55,7 @@ class JobSearchTest extends TestCase
         $type = JobType::create(['name' => 'Development']);
         $run = $this->runFor($type, 2);
         $base = 'https://board.example/jobs/';
-        $links = ['one', 'duplicate', 'expired', 'two', 'overflow'];
+        $links = ['offer?id=1', 'duplicate', 'expired', 'offer?id=2', 'overflow'];
         $web = Mockery::mock(PublicJobWeb::class)->makePartial();
         $web->shouldReceive('get')->with($run->sources[0]['url'], ['board.example'], Mockery::type('float'))
             ->once()->andReturn($this->page($run->sources[0]['url'], [
@@ -64,11 +66,15 @@ class JobSearchTest extends TestCase
             $web->shouldReceive('get')->with($base.$slug, ['board.example'], Mockery::type('float'))->once()
                 ->andReturn($this->page($base.$slug, [
                     '@type' => 'JobPosting',
-                    'title' => 'Developer '.$slug,
-                    'description' => 'Build Laravel applications '.$slug,
+                    'title' => 'Developer',
+                    'description' => 'Build Laravel applications',
                     'hiringOrganization' => ['name' => 'Employer'],
                     'validThrough' => $slug === 'expired' ? now()->subDay()->toDateString() : now()->addDay()->toDateString(),
-                ], $slug === 'duplicate' ? $base.'one' : null));
+                ], match ($slug) {
+                    'duplicate' => $base.'offer?id=1&utm_source=duplicate',
+                    'offer?id=1', 'offer?id=2' => $base.'offer',
+                    default => null,
+                }));
         }
 
         $agent = Mockery::mock(JobSearchAgent::class);
@@ -81,10 +87,87 @@ class JobSearchTest extends TestCase
         $job->handle(new JobSearch($web, $agent));
         $job->handle(new JobSearch($web, $agent));
 
-        $this->assertSame(['Developer one', 'Developer two'], $run->offers()->orderBy('id')->pluck('title')->all());
+        $this->assertSame([$base.'offer?id=1', $base.'offer?id=2'], $run->offers()->orderBy('id')->pluck('listing_url')->all());
         $this->assertSame('limit_reached', $run->refresh()->finish_reason);
         $this->assertSame(1, $run->coverage[0]['duplicates']);
         $this->assertSame(1, $run->coverage[0]['unverified']);
+    }
+
+    public function test_search_follows_a_configured_board_through_all_its_linked_pages(): void
+    {
+        $run = $this->runFor(JobType::create(['name' => 'Development']), 3);
+        $sourceUrl = $run->sources[0]['url'];
+        $web = Mockery::mock(PublicJobWeb::class)->makePartial();
+
+        foreach (range(1, 6) as $page) {
+            $pageUrl = $page === 1 ? $sourceUrl : $sourceUrl.'?page='.$page;
+            $cards = array_map(fn (int $id) => ['url' => $sourceUrl.'/'.$id], range($page * 6 - 5, $page * 6));
+            $next = $page < 6
+                ? '<nav aria-label="Pagination"><a aria-label="Next" href="?page='.($page + 1).'">Next</a></nav>'
+                : '';
+
+            $web->shouldReceive('get')->with($pageUrl, ['board.example'], Mockery::type('float'))->once()
+                ->andReturn($this->page($pageUrl, ['@type' => 'ItemList', 'itemListElement' => $cards], content: $next));
+
+            foreach ($cards as $card) {
+                $web->shouldReceive('get')->with($card['url'], ['board.example'], Mockery::type('float'))->once()
+                    ->andReturn($this->page($card['url'], [
+                        '@type' => 'JobPosting',
+                        'title' => 'Developer',
+                        'description' => 'Build Laravel applications',
+                        'hiringOrganization' => ['name' => 'Employer'],
+                        'validThrough' => now()->addDay()->toDateString(),
+                    ]));
+            }
+        }
+
+        $agent = Mockery::mock(JobSearchAgent::class);
+        $agent->shouldReceive('executable')->once()->with(CodingAgent::Codex)->andReturn('/agent');
+        $agent->shouldReceive('assess')->times(6)->andReturnUsing(function ($agent, $profile, $listings) use ($sourceUrl) {
+            return array_map(fn ($listing) => [
+                'result' => $listing['url'] === $sourceUrl.'/36' ? 'match' : 'excluded',
+                'reason' => 'Profile assessed.',
+            ], $listings);
+        });
+
+        (new RunJobSearch($run->id))->handle(new JobSearch($web, $agent));
+
+        $this->assertSame('sources_exhausted', $run->refresh()->finish_reason);
+        $this->assertSame(6, $run->coverage[0]['pages']);
+        $this->assertSame(36, $run->coverage[0]['reviewed']);
+        $this->assertSame($sourceUrl.'/36', $run->offers()->sole()->listing_url);
+    }
+
+    public function test_agent_failure_exposes_a_short_message_without_cli_output(): void
+    {
+        $run = $this->runFor(JobType::create(['name' => 'Development']), 3);
+        config(['search.executables.codex' => PHP_BINARY]);
+        Process::fake(fn () => Process::result(errorOutput: 'Private CLI output', exitCode: 1));
+
+        (new RunJobSearch($run->id))->handle(new JobSearch($this->webWithOneListing($run), new JobSearchAgent));
+
+        $this->assertSame('agent_failure', $run->refresh()->finish_reason);
+        $this->assertStringContainsString('Codex could not complete its task', $run->coverage[0]['notes'][0]);
+        $this->assertStringNotContainsString('Private CLI output', json_encode($run->coverage));
+    }
+
+    public function test_unexpected_database_failures_reach_the_queue_failure_handler(): void
+    {
+        $run = $this->runFor(JobType::create(['name' => 'Development']), 3);
+        $agent = Mockery::mock(JobSearchAgent::class);
+        $agent->shouldReceive('executable')->once()->andReturn('/agent');
+        $agent->shouldReceive('assess')->once()->andThrow(new PDOException('Private database error'));
+        $job = new RunJobSearch($run->id);
+
+        try {
+            $job->handle(new JobSearch($this->webWithOneListing($run), $agent));
+            $this->fail('The exception should reach the queue worker.');
+        } catch (PDOException $exception) {
+            $job->failed($exception);
+        }
+
+        $this->assertSame('worker_failure', $run->refresh()->finish_reason);
+        $this->assertStringNotContainsString('Private database error', json_encode($run->coverage));
     }
 
     public function test_dashboard_counts_offers_by_warsaw_day_and_keeps_finished_runs_when_a_type_is_deleted(): void
@@ -105,7 +188,6 @@ class JobSearchTest extends TestCase
                 'employer' => 'Employer',
                 'listing_url' => "https://board.example/jobs/$index",
                 'url_hash' => hash('sha256', "url$index"),
-                'posting_fingerprint' => hash('sha256', "posting$index"),
                 'evidence' => [],
                 'admitted_at' => $index === 0 ? now()->subHour() : now()->subMinutes(5),
             ]);
@@ -143,7 +225,6 @@ class JobSearchTest extends TestCase
             'employer' => 'Employer',
             'listing_url' => 'https://board.example/jobs/one',
             'url_hash' => hash('sha256', 'url'),
-            'posting_fingerprint' => hash('sha256', 'posting'),
             'evidence' => ['fit' => 'Laravel duties fit.'],
             'admitted_at' => now(),
         ]);
@@ -177,14 +258,30 @@ class JobSearchTest extends TestCase
         ]);
     }
 
-    private function page(string $url, array $data, ?string $canonical = null): array
+    private function webWithOneListing(JobSearchRun $run): PublicJobWeb
+    {
+        $url = $run->sources[0]['url'];
+        $web = Mockery::mock(PublicJobWeb::class)->makePartial();
+        $web->shouldReceive('get')->with($url, ['board.example'], Mockery::type('float'))->once()
+            ->andReturn($this->page($url, [
+                '@type' => 'JobPosting',
+                'title' => 'Developer',
+                'description' => 'Build Laravel applications',
+                'hiringOrganization' => ['name' => 'Employer'],
+                'validThrough' => now()->addDay()->toDateString(),
+            ]));
+
+        return $web;
+    }
+
+    private function page(string $url, array $data, ?string $canonical = null, string $content = ''): array
     {
         $link = $canonical ? '<link rel="canonical" href="'.$canonical.'">' : '';
 
         return [
             'url' => $url,
             'status' => 200,
-            'body' => '<html><head>'.$link.'<script type="application/ld+json">'.json_encode($data).'</script></head></html>',
+            'body' => '<html><head>'.$link.'<script type="application/ld+json">'.json_encode($data).'</script></head><body>'.$content.'</body></html>',
         ];
     }
 }
