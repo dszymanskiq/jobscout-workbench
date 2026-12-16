@@ -10,7 +10,13 @@ const props = defineProps<{
     timezone: string;
     offer: Offer;
     coverLetter: string | null;
-    applicationHistory: { id: number; sent: boolean; recordedAt: string }[];
+    applicationHistory: {
+        id: number;
+        sent: boolean;
+        recordedAt: string;
+        proposedRate: string | null;
+        notes: string | null;
+    }[];
 }>();
 
 const languageNames = new Intl.DisplayNames(['en'], { type: 'language' });
@@ -77,7 +83,7 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                             <template v-else>Not sent</template>
                         </p>
                     </div>
-                    <ApplicationAction :offer-id="offer.id" :sent="Boolean(offer.sentAt)" />
+                    <ApplicationAction :offer="offer" />
                 </div>
                 <details v-if="applicationHistory.length" class="application-history">
                     <summary>Application history</summary>
@@ -85,6 +91,10 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                         <li v-for="event in applicationHistory" :key="event.id">
                             {{ event.sent ? 'Marked as sent' : 'Sent status removed' }} ·
                             <time :datetime="event.recordedAt">{{ dateFormat.format(new Date(event.recordedAt)) }}</time>
+                            <dl v-if="event.proposedRate || event.notes" class="application-event-details">
+                                <div v-if="event.proposedRate"><dt>Proposed rate</dt><dd>{{ event.proposedRate }}</dd></div>
+                                <div v-if="event.notes"><dt>Additional notes</dt><dd class="application-notes">{{ event.notes }}</dd></div>
+                            </dl>
                         </li>
                     </ul>
                 </details>

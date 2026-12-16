@@ -139,11 +139,11 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                                     <a
                                         v-if="webLink(offer.application?.url)" class="secondary" :href="webLink(offer.application?.url)"
                                         target="_blank" rel="noopener noreferrer"
-                                    >Apply</a>
+                                    >Application page</a>
                                 </td>
                                 <td><OfferReviewAction :offer-id="offer.id" :review-status="offer.reviewStatus" /></td>
                                 <td class="offer-action-cell">
-                                    <ApplicationAction :offer-id="offer.id" :sent="Boolean(offer.sentAt)" />
+                                    <ApplicationAction :offer="offer" />
                                     <span class="application-status" :class="{ 'is-sent': offer.sentAt }" aria-live="polite">
                                         {{ offer.sentAt ? 'Sent' : 'Not sent' }}
                                     </span>

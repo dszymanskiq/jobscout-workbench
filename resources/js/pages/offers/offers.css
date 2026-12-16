@@ -201,6 +201,16 @@ dd,
     cursor: pointer;
 }
 
+.application-event-details {
+    display: grid;
+    gap: 0.4rem;
+    margin: 0.4rem 0 0.75rem;
+}
+
+.application-notes {
+    white-space: pre-wrap;
+}
+
 .empty-state {
     padding: 1.25rem;
 }
