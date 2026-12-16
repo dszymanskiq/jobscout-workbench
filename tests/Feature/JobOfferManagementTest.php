@@ -88,6 +88,43 @@ class JobOfferManagementTest extends TestCase
         $this->assertDatabaseCount('job_application_events', 0);
     }
 
+    public function test_offers_can_be_filtered_by_review_status_and_sorted_by_id(): void
+    {
+        $owner = User::factory()->create();
+        $type = JobType::create(['name' => 'Development']);
+        $first = $this->offerFor($owner, $type, 'Frontend engineer');
+        $second = $this->offerFor($owner, $type, 'Backend engineer');
+        $first->update(['admitted_at' => now()->addDay()]);
+        $second->applicationEvents()->create(['sent' => true]);
+        $index = route('job-offers.index');
+
+        $this->actingAs($owner)->get($index)->assertInertia(fn (Assert $page) => $page
+            ->where('filters.sort', 'desc')
+            ->where('offers.data.0.id', $second->id)
+            ->where('offers.data.1.id', $first->id)
+        );
+        $this->get(route('job-offers.index', ['sort' => 'asc']))->assertInertia(fn (Assert $page) => $page
+            ->where('filters.sort', 'asc')
+            ->where('offers.data.0.id', $first->id)
+            ->where('offers.data.1.id', $second->id)
+        );
+
+        $review = route('job-offers.review.update', $second);
+        foreach (JobOfferReviewStatus::cases() as $status) {
+            $this->from($index)->patch($review, ['review_status' => $status->value])->assertRedirect($index);
+            $this->get(route('job-offers.index', ['review_status' => $status->value, 'application' => 'sent']))
+                ->assertInertia(fn (Assert $page) => $page->has('offers.data', 1)
+                    ->where('offers.data.0.id', $second->id)
+                    ->where('offers.data.0.reviewStatus', $status->value)
+                );
+        }
+
+        $this->get(route('job-offers.index', ['review_status' => 'skipped', 'application' => 'sent']))
+            ->assertInertia(fn (Assert $page) => $page->has('offers.data', 0));
+        $this->getJson(route('job-offers.index', ['sort' => 'title', 'review_status' => 'sent']))
+            ->assertUnprocessable()->assertJsonValidationErrors(['sort', 'review_status']);
+    }
+
     public function test_marking_sent_and_undoing_it_is_idempotent_and_preserves_history(): void
     {
         $owner = User::factory()->create();

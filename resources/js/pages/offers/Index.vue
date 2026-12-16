@@ -6,9 +6,15 @@ import { usePollWhile } from '../../composables/usePollWhile';
 import ApplicationAction from './ApplicationAction.vue';
 import CoverLetterRow from './CoverLetterRow.vue';
 import OfferReviewAction from './OfferReviewAction.vue';
-import { employmentLabel, isGeneratingCoverLetter, locationLabel, salaryLabels, webLink, type Offer } from './offer';
+import { employmentLabel, isGeneratingCoverLetter, locationLabel, reviewStatusLabels, salaryLabels, webLink, type Offer, type ReviewStatus } from './offer';
 
-type Filters = { q: string; job_type: string; application: string };
+type Filters = {
+    q: string;
+    job_type: string;
+    application: string;
+    review_status: ReviewStatus | '';
+    sort: 'asc' | 'desc';
+};
 
 const props = defineProps<{
     timezone: string;
@@ -30,9 +36,14 @@ usePollWhile(hasPendingLetters, ['offers', 'queueWorkerOnline']);
 
 watch(() => props.filters, (filters) => form.defaults(filters).reset());
 
+function offersQuery({ sort, ...filters }: Filters) {
+    const query = Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== ''));
+
+    return sort === 'asc' ? { ...query, sort } : query;
+}
+
 function filterOffers() {
-    form.transform((data) => Object.fromEntries(Object.entries(data).filter(([, value]) => value !== '')))
-        .get('/offers');
+    form.transform(offersQuery).get('/offers');
 }
 
 const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
@@ -68,8 +79,15 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                         <option value="sent">Sent</option>
                     </select>
                 </div>
+                <div>
+                    <label for="offer-review">Review status</label>
+                    <select id="offer-review" v-model="form.review_status">
+                        <option value="">All review statuses</option>
+                        <option v-for="(label, value) in reviewStatusLabels" :key="value" :value="value">{{ label }}</option>
+                    </select>
+                </div>
                 <button class="button button-primary" type="submit" :disabled="form.processing">Filter</button>
-                <Link v-if="filters.q || filters.job_type || filters.application" href="/offers">Clear filters</Link>
+                <Link v-if="filters.q || filters.job_type || filters.application || filters.review_status" href="/offers">Clear filters</Link>
             </form>
 
             <p v-if="typeof page.flash.cover_letter_error === 'string'" class="offer-error" role="alert">{{ page.flash.cover_letter_error }}</p>
@@ -80,6 +98,13 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                     <table>
                         <thead>
                             <tr>
+                                <th scope="col" :aria-sort="filters.sort === 'asc' ? 'ascending' : 'descending'">
+                                    <Link
+                                        href="/offers" :data="offersQuery({ ...filters, sort: filters.sort === 'asc' ? 'desc' : 'asc' })"
+                                        :aria-label="filters.sort === 'asc' ? 'Sort by ID, newest first' : 'Sort by ID, oldest first'"
+                                        class="offer-sort" preserve-scroll
+                                    >ID <span aria-hidden="true">{{ filters.sort === 'asc' ? '↑' : '↓' }}</span></Link>
+                                </th>
                                 <th scope="col">Role and employer</th>
                                 <th scope="col">Job type</th>
                                 <th scope="col">Location</th>
@@ -93,6 +118,7 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                         </thead>
                         <tbody>
                             <tr v-for="offer in offers.data" :key="offer.id">
+                                <td>{{ offer.id }}</td>
                                 <th scope="row">
                                     <Link :href="`/offers/${offer.id}`">{{ offer.title }}</Link>
                                     <span class="secondary">{{ offer.employer }}</span>

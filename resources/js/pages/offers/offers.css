@@ -105,6 +105,10 @@ thead {
     background: #edf2eb;
 }
 
+.offer-sort {
+    white-space: nowrap;
+}
+
 tbody tr {
     border-top: 1px solid #dce5dc;
 }
