@@ -53,6 +53,7 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                 <div><dt>Found</dt><dd><time :datetime="offer.admittedAt">{{ dateFormat.format(new Date(offer.admittedAt)) }}</time></dd></div>
                 <div><dt>Job source</dt><dd>{{ offer.source ?? '—' }}</dd></div>
                 <div v-if="coverLetter.postingLanguage"><dt>Posting language</dt><dd>{{ coverLetter.postingLanguage }}</dd></div>
+                <div v-if="coverLetter.employerLanguage"><dt>Employer’s application language</dt><dd>{{ coverLetter.employerLanguage }}</dd></div>
                 <div><dt>Application route</dt><dd>{{ applicationStatuses[offer.application?.status ?? ''] ?? 'Unverified' }}</dd></div>
                 <div><dt>Search run</dt><dd><Link :href="`/search-runs/${offer.searchRunId}`">View search details</Link></dd></div>
             </dl>

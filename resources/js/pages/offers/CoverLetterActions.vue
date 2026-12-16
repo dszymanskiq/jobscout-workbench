@@ -1,17 +1,19 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 
 const props = defineProps<{
     offerId: number;
+    revisionId: number;
     hasTemplate: boolean;
     body?: string;
 }>();
 
 const status = ref('');
 const copying = ref(false);
+const path = computed(() => `/offers/${props.offerId}/cover-letter`);
 
 async function fetchBody() {
-    const response = await fetch(`/offers/${props.offerId}/cover-letter/text`);
+    const response = await fetch(`${path.value}/text?revision=${props.revisionId}`);
     if (!response.ok || !response.headers.get('Content-Type')?.startsWith('text/plain')) {
         throw new Error('The saved draft is unavailable.');
     }
@@ -46,7 +48,7 @@ async function copy() {
 <template>
     <div class="letter-actions">
         <button class="button" type="button" :disabled="copying" @click="copy">Copy cover letter</button>
-        <a v-if="hasTemplate" class="button" :href="`/offers/${offerId}/cover-letter/pdf`">Download PDF</a>
+        <a v-if="hasTemplate" class="button" :href="`${path}/pdf?revision=${revisionId}`">Download PDF</a>
         <span v-if="status" role="status">{{ status }}</span>
     </div>
 </template>

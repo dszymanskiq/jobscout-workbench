@@ -17,6 +17,10 @@ class CoverLetter extends Model
 {
     public const MAX_LENGTH = 8000;
 
+    public const GENERATION_TIMEOUT = 120;
+
+    public const UNAIDED_MESSAGE = 'The employer asks applicants to write their own letter without assistance.';
+
     public function jobOffer(): BelongsTo
     {
         return $this->belongsTo(JobOffer::class);
@@ -33,6 +37,17 @@ class CoverLetter extends Model
     protected function active(Builder $query): void
     {
         $query->whereIn('status', ['queued', 'running']);
+    }
+
+    #[Scope]
+    protected function expireInterrupted(Builder $query): int
+    {
+        return $query->where('status', 'running')
+            ->where('updated_at', '<=', now()->subSeconds(self::GENERATION_TIMEOUT + 15))
+            ->update([
+                'status' => 'failed',
+                'error' => 'Cover letter generation was interrupted. Try generating it again.',
+            ]);
     }
 
     protected function casts(): array

@@ -43,7 +43,7 @@ class JobSearchAgentTest extends TestCase
         $output = json_encode($report);
 
         Process::fake(function (PendingProcess $process) use ($agent, $output, $run) {
-            $prompt = $process->input ?? $process->command[array_key_last($process->command)];
+            $prompt = $process->input;
             $instructions = json_decode(str($prompt)->afterLast("\n\n")->value(), true);
             $this->assertStringContainsString("Follow the source's pagination", $prompt);
             $this->assertStringContainsString('Stay on the configured sites', $prompt);
@@ -102,8 +102,11 @@ class JobSearchAgentTest extends TestCase
         $draft = ['body' => "Dear hiring team,\n\nKind regards"];
         $output = json_encode($draft);
 
-        Process::fake(function (PendingProcess $process) use ($agent, $output, $command) {
+        $prompt = 'Write a letter using this private candidate information.';
+        Process::fake(function (PendingProcess $process) use ($agent, $output, $command, $prompt) {
             $this->assertContains($command, $process->command);
+            $this->assertSame($prompt, $process->input);
+            $this->assertStringNotContainsString($prompt, implode(' ', $process->command));
 
             if ($agent === CodingAgent::Codex) {
                 $this->assertContains('web_search="disabled"', $process->command);
@@ -115,6 +118,7 @@ class JobSearchAgentTest extends TestCase
 
             if ($agent === CodingAgent::Hermes) {
                 $this->assertContains('todo', $process->command);
+                $this->assertContains('--query-file', $process->command);
                 $this->assertNotContains('browser', $process->command);
 
                 return $output;
@@ -126,6 +130,6 @@ class JobSearchAgentTest extends TestCase
             return json_encode(['type' => 'text', 'part' => ['text' => $output]]);
         });
 
-        $this->assertSame($draft, app(CodingAgentRunner::class)->run($agent, 'Write a letter.', microtime(true) + 60, browse: false));
+        $this->assertSame($draft, app(CodingAgentRunner::class)->run($agent, $prompt, microtime(true) + 60, browse: false));
     }
 }

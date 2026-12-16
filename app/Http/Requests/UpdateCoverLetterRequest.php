@@ -9,8 +9,9 @@ class UpdateCoverLetterRequest extends FormRequest
 {
     protected function prepareForValidation(): void
     {
-        if (is_string($this->input('body'))) {
-            $this->merge(['body' => CoverLetter::plainText($this->input('body'))]);
+        $body = $this->input('cover_letter_body', $this->input('body'));
+        if (is_string($body)) {
+            $this->merge(['cover_letter_body' => CoverLetter::plainText($body)]);
         }
     }
 
@@ -18,7 +19,12 @@ class UpdateCoverLetterRequest extends FormRequest
     {
         return [
             'revision_id' => ['required', 'integer', 'min:1'],
-            'body' => ['required', 'string', 'max:'.$this->route('jobOffer')->coverLetterMaxLength()],
+            'cover_letter_body' => ['required', 'string', 'max:'.$this->route('jobOffer')->coverLetterMaxLength()],
         ];
+    }
+
+    public function attributes(): array
+    {
+        return ['cover_letter_body' => 'cover letter'];
     }
 }

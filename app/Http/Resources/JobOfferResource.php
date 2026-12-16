@@ -28,11 +28,11 @@ class JobOfferResource extends JsonResource
             'admittedAt' => $this->admitted_at->toIso8601String(),
             'application' => $this->evidence['application'] ?? null,
             'sentAt' => $this->whenLoaded('latestApplicationEvent', fn ($event) => $event->sent ? $event->created_at->toIso8601String() : null),
-            'hasCoverLetter' => $this->whenHas('has_cover_letter'),
+            'coverLetterRevisionId' => $this->whenLoaded('savedCoverLetter', fn ($letter) => $letter->id),
             'coverLetter' => $this->when($this->relationLoaded('latestCoverLetter'), fn () => [
                 'status' => $this->latestCoverLetter?->status,
                 'error' => $this->latestCoverLetter?->error,
-                'unaided' => $this->evidence['cover_letter_unaided'] ?? false,
+                'unaided' => $this->requiresUnaidedCoverLetter(),
             ]),
         ];
     }

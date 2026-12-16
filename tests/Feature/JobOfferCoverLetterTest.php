@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\CodingAgent;
 use App\Jobs\GenerateCoverLetter;
+use App\Models\CoverLetter;
 use App\Models\JobOffer;
 use App\Models\JobType;
 use App\Models\User;
@@ -46,7 +47,7 @@ class JobOfferCoverLetterTest extends TestCase
         $this->from($table)->post($generate)->assertRedirect($table);
         $this->get($table)->assertInertia(fn (Assert $page) => $page
             ->where('offers.data.0.coverLetter.status', 'queued')
-            ->where('offers.data.0.hasCoverLetter', false)
+            ->where('offers.data.0.coverLetterRevisionId', null)
         );
         $letter = $offer->coverLetters()->sole();
         Queue::assertPushed(GenerateCoverLetter::class, 1);
@@ -79,13 +80,14 @@ class JobOfferCoverLetterTest extends TestCase
         Process::assertRanTimes(fn (PendingProcess $process) => true, 1);
 
         $this->get(route('job-offers.index'))->assertInertia(fn (Assert $page) => $page
-            ->where('offers.data.0.hasCoverLetter', true)
+            ->where('offers.data.0.coverLetterRevisionId', $letter->id)
             ->where('offers.data.0.coverLetter.status', 'ready')
             ->missing('offers.data.0.body')
         );
         $this->get(route('job-offers.show', $offer))->assertInertia(fn (Assert $page) => $page
             ->where('coverLetter.saved.body', $body)
             ->where('coverLetter.postingLanguage', 'Polish')
+            ->where('coverLetter.employerLanguage', 'English')
         );
         $this->get(route('job-offers.cover-letter.text', $offer))
             ->assertOk()->assertHeader('Cache-Control', 'no-store, private')->assertContent($body);
@@ -118,7 +120,7 @@ class JobOfferCoverLetterTest extends TestCase
         $this->get(route('job-offers.cover-letter.text', $offer))->assertContent('Existing draft');
     }
 
-    public function test_edit_copy_and_pdf_use_the_latest_saved_body_and_are_owner_only(): void
+    public function test_copy_and_pdf_use_the_requested_saved_revision_and_are_owner_only(): void
     {
         $disk = Storage::fake('local');
         $owner = User::factory()->create();
@@ -130,16 +132,22 @@ class JobOfferCoverLetterTest extends TestCase
 
         $this->actingAs(User::factory()->create());
         $this->post(route('job-offers.cover-letter.generate', $offer))->assertForbidden();
-        $this->put($update, ['revision_id' => $saved->id, 'body' => 'Wrong account'])->assertForbidden();
+        $this->put($update, ['revision_id' => $saved->id, 'cover_letter_body' => 'Wrong account'])->assertForbidden();
         $this->get($text)->assertForbidden();
         $this->get($pdf)->assertForbidden();
 
         $body = "Dzień dobry,\n\nProjektuję API & integracje.";
-        $this->actingAs($owner)->put($update, ['revision_id' => $saved->id, 'body' => $body])
+        $this->actingAs($owner)->put($update, ['revision_id' => $saved->id, 'cover_letter_body' => $body])
             ->assertRedirectToRoute('job-offers.show', $offer);
-        $this->put($update, ['revision_id' => $saved->id, 'body' => 'Stale edit'])->assertSessionHasErrors('body');
         $this->assertSame('Initial draft', $saved->refresh()->body);
         $this->get($text)->assertContent($body);
+        $revision = $offer->savedCoverLetter()->firstOrFail();
+        $offer->coverLetters()->create(['body' => 'Newer draft from another tab', 'language' => 'Polish', 'status' => 'ready']);
+        $this->get($text."?revision={$revision->id}")->assertContent($body);
+        $this->get($text)->assertContent('Newer draft from another tab');
+        $foreign = $this->offer($owner)->coverLetters()->create(['body' => 'Different offer', 'language' => 'Polish', 'status' => 'ready']);
+        $this->get($text."?revision={$foreign->id}")->assertNotFound();
+        $this->get($pdf."?revision={$foreign->id}")->assertNotFound();
 
         $document = new PhpWord;
         $document->addSection()->addText('${cover_letter}');
@@ -169,11 +177,84 @@ class JobOfferCoverLetterTest extends TestCase
             return Http::response('%PDF-1.7');
         });
 
-        $this->get($pdf)->assertOk()
+        $this->get($pdf."?revision={$revision->id}")->assertOk()
             ->assertHeader('Content-Disposition', 'attachment; filename="cover-letter-example-company-api-engineer.pdf"')
             ->assertHeader('Cache-Control', 'no-store, private')
             ->assertContent('%PDF-1.7');
         $this->assertDatabaseCount('job_application_events', 0);
+    }
+
+    public function test_rejected_edits_do_not_flash_private_cover_letter_text(): void
+    {
+        $owner = User::factory()->create();
+        $offer = $this->offer($owner, ['cover_letter_max_length' => 80]);
+        $older = $offer->coverLetters()->create(['body' => 'Earlier draft', 'language' => 'Polish', 'status' => 'ready']);
+        $latest = $offer->coverLetters()->create(['body' => 'Current draft', 'language' => 'Polish', 'status' => 'ready']);
+        $url = route('job-offers.cover-letter.update', $offer);
+
+        $this->actingAs($owner)->put($url, ['revision_id' => $older->id, 'cover_letter_body' => 'Private rejected draft'])
+            ->assertSessionHasErrors('cover_letter_body')
+            ->assertSessionMissing('_old_input.cover_letter_body');
+        $this->put($url, ['revision_id' => $latest->id, 'cover_letter_body' => str_repeat('a', 81)])
+            ->assertSessionHasErrors('cover_letter_body')
+            ->assertSessionMissing('_old_input.cover_letter_body');
+        $this->put($url, ['revision_id' => $older->id, 'body' => 'Draft from a tab still using the old form'])
+            ->assertSessionHasErrors('cover_letter_body')
+            ->assertSessionMissing('_old_input.body')
+            ->assertSessionMissing('_old_input.cover_letter_body');
+    }
+
+    public function test_an_interrupted_attempt_can_be_retried_before_its_old_reservation_expires(): void
+    {
+        $owner = User::factory()->create();
+        $owner->searchSettings()->create(['agent' => CodingAgent::Codex]);
+        $offer = $this->offer($owner, ['posting_language' => 'Polish']);
+        $saved = $offer->coverLetters()->create(['body' => 'Saved draft', 'language' => 'Polish', 'status' => 'ready']);
+        $attempt = $offer->coverLetters()->create(['agent' => CodingAgent::Codex, 'status' => 'queued']);
+        GenerateCoverLetter::dispatch($attempt->id);
+        $queue = Queue::connection('job-searches');
+        $this->assertNotNull($queue->pop('job-searches'));
+        $attempt->update(['status' => 'running']);
+
+        $this->travel(CoverLetter::GENERATION_TIMEOUT + 16)->seconds();
+        $this->assertNull($queue->pop('job-searches'));
+        $this->actingAs($owner)->get(route('job-offers.index'))->assertInertia(fn (Assert $page) => $page
+            ->where('offers.data.0.coverLetter.status', 'failed')
+            ->where('offers.data.0.coverLetterRevisionId', $saved->id)
+        );
+        $this->assertSame('failed', $attempt->refresh()->status);
+
+        $this->fakeQueueWorker(CodingAgent::Codex);
+        $this->post(route('job-offers.cover-letter.generate', $offer), ['revision_id' => $saved->id])
+            ->assertRedirect();
+        $this->assertSame('queued', $offer->latestCoverLetter()->firstOrFail()->status);
+        $this->assertNotNull($queue->pop('job-searches'));
+        $this->assertSame('Saved draft', $offer->savedCoverLetter()->firstOrFail()->body);
+    }
+
+    public function test_a_late_result_cannot_replace_the_saved_draft_after_recovery(): void
+    {
+        $offer = $this->offer(User::factory()->create(), ['posting_language' => 'Polish']);
+        $offer->coverLetters()->create(['body' => 'Saved draft', 'language' => 'Polish', 'status' => 'ready']);
+        $attempt = $offer->coverLetters()->create([
+            'agent' => CodingAgent::Codex,
+            'language' => 'Polish',
+            'status' => 'queued',
+        ]);
+        $runner = $this->mock(CodingAgentRunner::class, function ($mock) use ($offer) {
+            $mock->shouldReceive('run')->once()->andReturnUsing(function () use ($offer) {
+                $this->travel(CoverLetter::GENERATION_TIMEOUT + 16)->seconds();
+                $this->assertSame(1, $offer->coverLetters()->expireInterrupted());
+
+                return ['body' => 'Late result'];
+            });
+        });
+
+        (new GenerateCoverLetter($attempt->id))->handle($runner);
+
+        $this->assertSame('failed', $attempt->refresh()->status);
+        $this->assertNull($attempt->body);
+        $this->assertSame('Saved draft', $offer->savedCoverLetter()->firstOrFail()->body);
     }
 
     public function test_old_offers_get_their_language_from_the_original_posting(): void
@@ -190,16 +271,17 @@ class JobOfferCoverLetterTest extends TestCase
         $this->assertNull($letter->language);
 
         Process::fake(function (PendingProcess $process) use ($offer) {
-            $prompt = $process->command[array_key_last($process->command)];
+            $prompt = $process->input;
             $permissions = json_decode($process->environment['OPENCODE_CONFIG_CONTENT'], true)['permission'];
 
             if (isset($permissions['webfetch'])) {
                 $this->assertStringEndsWith($offer->listing_url, $prompt);
                 $this->assertStringNotContainsString('payment APIs', $prompt);
-                $result = ['posting_language' => 'Polish'];
+                $result = ['posting_language' => 'Polish', 'cover_letter_max_length' => 200];
             } else {
                 $input = json_decode(str($prompt)->afterLast("\n\n")->value(), true);
                 $this->assertSame('Polish', $input['language']);
+                $this->assertSame(200, $input['max_characters']);
                 $this->assertSame('Mention my confirmed work on payment APIs.', $input['writing_instructions']);
                 $result = ['body' => 'Dzień dobry, chętnie dołączę do zespołu.'];
             }
@@ -209,6 +291,8 @@ class JobOfferCoverLetterTest extends TestCase
 
         (new GenerateCoverLetter($letter->id))->handle(app(CodingAgentRunner::class));
         $this->assertSame('Polish', $offer->refresh()->evidence['posting_language']);
+        $this->assertSame('English', $offer->evidence['cover_letter_language']);
+        $this->assertSame(200, $offer->evidence['cover_letter_max_length']);
         $this->assertSame('Polish', $letter->refresh()->language);
         $this->assertSame('ready', $letter->status);
         Process::assertRanTimes(fn (PendingProcess $process) => true, 2);
@@ -235,6 +319,23 @@ class JobOfferCoverLetterTest extends TestCase
         $unaided = $this->offer($owner, ['posting_language' => 'Polish', 'cover_letter_unaided' => true]);
         $this->post(route('job-offers.cover-letter.generate', $unaided))->assertSessionHasErrors('coverLetter');
         Queue::assertPushed(GenerateCoverLetter::class, 1);
+    }
+
+    public function test_a_rule_discovered_during_the_legacy_lookup_stops_the_writing_call(): void
+    {
+        $offer = $this->offer(User::factory()->create());
+        $offer->update(['evidence' => ['posting_language' => 'Polish']]);
+        $letter = $offer->coverLetters()->create(['status' => 'queued', 'agent' => CodingAgent::Codex, 'language' => 'Polish']);
+        $runner = $this->mock(CodingAgentRunner::class, function ($mock) {
+            $mock->shouldReceive('run')->once()
+                ->andReturn(['posting_language' => 'Polish', 'cover_letter_unaided' => true]);
+        });
+
+        (new GenerateCoverLetter($letter->id))->handle($runner);
+
+        $this->assertSame('failed', $letter->refresh()->status);
+        $this->assertSame(CoverLetter::UNAIDED_MESSAGE, $letter->error);
+        $this->assertTrue($offer->refresh()->requiresUnaidedCoverLetter());
     }
 
     public function test_generation_reports_an_offline_worker_and_a_missing_codex_login(): void
@@ -274,7 +375,7 @@ class JobOfferCoverLetterTest extends TestCase
             'employer' => 'Example Company',
             'listing_url' => $url = "https://board.example/jobs/{$run->id}",
             'url_hash' => hash('sha256', $url),
-            'evidence' => $evidence,
+            'evidence' => $evidence + ['cover_letter_unaided' => false],
             'admitted_at' => now(),
         ]);
     }

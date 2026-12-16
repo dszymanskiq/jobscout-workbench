@@ -14,16 +14,22 @@ const props = defineProps<{
 const page = usePage();
 const path = computed(() => `/offers/${props.offerId}/cover-letter`);
 const generation = useForm({ revision_id: props.letter.saved?.id ?? null });
-const edit = useForm({ revision_id: 0, body: '' });
+const edit = useForm({ revision_id: 0, cover_letter_body: '' });
 const busy = computed(() => isGeneratingCoverLetter(props.letter.status));
-const length = computed(() => Array.from(edit.body).length);
+const length = computed(() => Array.from(edit.cover_letter_body).length);
 const { start, stop } = usePoll(2000, { only: ['coverLetter', 'queueWorkerOnline'] }, { autoStart: false });
 
 watch(busy, (value) => value ? start() : stop(), { immediate: true });
 watch(() => props.letter.saved?.id, () => {
     generation.revision_id = props.letter.saved?.id ?? null;
-    edit.defaults({ revision_id: props.letter.saved?.id ?? 0, body: props.letter.saved?.body ?? '' }).reset();
+    if (!edit.isDirty) {
+        loadSavedDraft();
+    }
 }, { immediate: true });
+
+function loadSavedDraft() {
+    edit.defaults({ revision_id: props.letter.saved?.id ?? 0, cover_letter_body: props.letter.saved?.body ?? '' }).reset().clearErrors();
+}
 </script>
 
 <template>
@@ -46,21 +52,26 @@ watch(() => props.letter.saved?.id, () => {
         <p v-if="typeof page.flash.cover_letter_error === 'string'" class="letter-error" role="alert">{{ page.flash.cover_letter_error }}</p>
 
         <template v-if="letter.saved">
-            <form class="letter-edit" @submit.prevent="edit.put(path, { preserveScroll: true })">
+            <form class="letter-edit" @submit.prevent="edit.put(path, { preserveScroll: true, onSuccess: loadSavedDraft })">
                 <label for="cover-letter-body">Saved draft · {{ letter.saved.language }}</label>
-                <textarea id="cover-letter-body" v-model="edit.body" :readonly="busy" rows="9" />
+                <textarea id="cover-letter-body" v-model="edit.cover_letter_body" :readonly="busy" rows="9" />
                 <p class="letter-hint">
                     {{ length }} characters · {{ letter.employerLimit ? `Employer limit ${letter.employerLimit}` : 'Employer limit unknown' }}
                 </p>
-                <p v-if="edit.errors.body" class="letter-error" role="alert">{{ edit.errors.body }}</p>
+                <p v-if="edit.errors.cover_letter_body" class="letter-error" role="alert">{{ edit.errors.cover_letter_body }}</p>
                 <div v-if="edit.isDirty" class="letter-edit-actions">
-                    <button class="button button-primary" type="submit" :disabled="busy || edit.processing || !edit.body.trim() || length > letter.maxLength">
+                    <button
+                        class="button button-primary" type="submit"
+                        :disabled="busy || edit.processing || edit.revision_id !== letter.saved.id || !edit.cover_letter_body.trim() || length > letter.maxLength"
+                    >
                         Save changes
                     </button>
-                    <button class="button" type="button" :disabled="edit.processing" @click="edit.reset().clearErrors()">Discard edits</button>
+                    <button class="button" type="button" :disabled="edit.processing" @click="loadSavedDraft">Discard edits</button>
                 </div>
             </form>
-            <CoverLetterActions v-if="!edit.isDirty" :offer-id="offerId" :has-template="hasTemplate" :body="letter.saved.body" />
+            <CoverLetterActions
+                v-if="!edit.isDirty" :offer-id="offerId" :revision-id="letter.saved.id" :has-template="hasTemplate" :body="letter.saved.body"
+            />
             <p v-if="!hasTemplate" class="letter-hint"><Link href="/settings">Upload a DOCX template</Link> to download a PDF.</p>
         </template>
     </div>

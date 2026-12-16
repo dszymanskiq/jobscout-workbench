@@ -6,6 +6,7 @@ use App\Enums\CodingAgent;
 use App\Models\User;
 use App\Services\QueueWorkerStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Process\PendingProcess;
 use Illuminate\Queue\Events\Looping;
 use Illuminate\Queue\Events\WorkerStopping;
 use Illuminate\Support\Facades\Process;
@@ -48,6 +49,30 @@ class SearchSettingsTest extends TestCase
         $this->assertFalse(app(QueueWorkerStatus::class)->online());
 
         $this->assertDatabaseCount('search_settings', 0);
+    }
+
+    public function test_worker_heartbeats_do_not_recheck_codex_login_and_report_probe_errors_accurately(): void
+    {
+        config(['search.executables.codex' => PHP_BINARY]);
+        $loginError = 'Could not load configuration';
+        Process::fake(function () use (&$loginError) {
+            return Process::result(errorOutput: $loginError, exitCode: 1);
+        });
+        event(new Looping('job-searches', 'job-searches'));
+        $worker = app(QueueWorkerStatus::class);
+        $this->assertSame('check_failed', $worker->agents()['codex']);
+
+        $this->travel(15)->seconds();
+        event(new Looping('job-searches', 'job-searches'));
+        $this->travel(8)->seconds();
+        $this->assertTrue($worker->online());
+        Process::assertRanTimes(fn (PendingProcess $process) => true, 1);
+
+        $loginError = 'Not logged in';
+        $this->travel(8)->seconds();
+        event(new Looping('job-searches', 'job-searches'));
+        $this->assertSame('sign_in_required', $worker->agents()['codex']);
+        Process::assertRanTimes(fn (PendingProcess $process) => true, 2);
     }
 
     public function test_search_settings_are_saved_per_account(): void

@@ -9,7 +9,7 @@ export type Offer = {
     jobType?: { id: number; name: string };
     searchRunId: number;
     sentAt?: string | null;
-    hasCoverLetter?: boolean;
+    coverLetterRevisionId?: number | null;
     coverLetter?: CoverLetterState;
     title: string;
     employer: string;
@@ -36,6 +36,7 @@ type CoverLetterState = {
 export type CoverLetter = CoverLetterState & {
     saved: { id: number; body: string; language: string } | null;
     postingLanguage: string | null;
+    employerLanguage: string | null;
     maxLength: number;
     employerLimit: number | null;
 };

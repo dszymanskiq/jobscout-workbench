@@ -6,7 +6,7 @@ import PanelLayout from '../../components/PanelLayout.vue';
 type Agent = {
     value: 'codex' | 'hermes' | 'opencode';
     label: string;
-    status: 'available' | 'missing' | 'sign_in_required';
+    status: 'available' | 'installed' | 'missing' | 'sign_in_required' | 'check_failed';
 };
 
 const props = defineProps<{
@@ -68,8 +68,10 @@ function uploadTemplate() {
                         </div>
                         <small id="agent-status" class="hint" aria-live="polite">
                             <template v-if="!queueWorkerOnline">Queue worker unavailable.</template>
-                            <template v-else-if="selectedAgent?.status === 'available'">{{ selectedAgent.label }} CLI is installed on the queue worker.</template>
+                            <template v-else-if="selectedAgent?.status === 'available'">{{ selectedAgent.label }} is signed in on the queue worker.</template>
+                            <template v-else-if="selectedAgent?.status === 'installed'">{{ selectedAgent.label }} CLI is installed on the queue worker. Its login is checked when a task runs.</template>
                             <template v-else-if="selectedAgent?.status === 'sign_in_required'">Sign in to {{ selectedAgent.label }} on the queue worker.</template>
+                            <template v-else-if="selectedAgent?.status === 'check_failed'">Could not check {{ selectedAgent.label }}. Check the worker’s agent configuration.</template>
                             <template v-else-if="selectedAgent">Install {{ selectedAgent.label }} on the queue worker.</template>
                         </small>
                         <small v-if="form.errors.agent" id="agent-error" class="field-error">{{ form.errors.agent }}</small>

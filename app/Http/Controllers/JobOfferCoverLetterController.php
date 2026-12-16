@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\GenerateCoverLetterRequest;
 use App\Http\Requests\UpdateCoverLetterRequest;
 use App\Jobs\GenerateCoverLetter;
+use App\Models\CoverLetter;
 use App\Models\JobOffer;
 use App\Services\CoverLetterTemplate;
 use App\Services\QueueWorkerStatus;
@@ -25,7 +26,7 @@ class JobOfferCoverLetterController extends Controller
         $agent = $request->user()->searchSettings()->first()?->agent;
 
         $error = match (true) {
-            ($jobOffer->evidence['cover_letter_unaided'] ?? false) => 'The employer asks applicants to write their own letter without assistance.',
+            $jobOffer->requiresUnaidedCoverLetter() => CoverLetter::UNAIDED_MESSAGE,
             $agent === null => 'Choose a coding agent in Settings to generate a letter.',
             default => $worker->errorFor($agent),
         };
@@ -36,6 +37,7 @@ class JobOfferCoverLetterController extends Controller
 
         DB::transaction(function () use ($agent, $jobOffer, $request): void {
             $offer = JobOffer::query()->lockForUpdate()->findOrFail($jobOffer->id);
+            $offer->coverLetters()->expireInterrupted();
             $saved = $offer->savedCoverLetter()->first();
             if ($offer->coverLetters()->active()->exists() || ($saved && $saved->id !== $request->integer('revision_id'))) {
                 return;
@@ -56,13 +58,14 @@ class JobOfferCoverLetterController extends Controller
     {
         DB::transaction(function () use ($request, $jobOffer): void {
             $offer = JobOffer::query()->lockForUpdate()->findOrFail($jobOffer->id);
+            $offer->coverLetters()->expireInterrupted();
             $letter = $offer->savedCoverLetter()->firstOrFail();
 
             if ($offer->coverLetters()->active()->exists() || $letter->id !== $request->integer('revision_id')) {
-                throw ValidationException::withMessages(['body' => 'A newer draft is being prepared or has been saved. Refresh the offer before editing.']);
+                throw ValidationException::withMessages(['cover_letter_body' => 'A newer draft is being prepared or has been saved. Refresh the offer before editing.']);
             }
 
-            $body = $request->validated('body');
+            $body = $request->validated('cover_letter_body');
             if ($letter->body !== $body) {
                 $offer->coverLetters()->create(['body' => $body, 'language' => $letter->language, 'status' => 'ready']);
             }
@@ -71,9 +74,9 @@ class JobOfferCoverLetterController extends Controller
         return to_route('job-offers.show', $jobOffer);
     }
 
-    public function text(JobOffer $jobOffer): Response
+    public function text(Request $request, JobOffer $jobOffer): Response
     {
-        return response($jobOffer->savedCoverLetter()->firstOrFail()->body, 200, [
+        return response($this->revision($request, $jobOffer)->body, 200, [
             'Content-Type' => 'text/plain; charset=UTF-8',
             'Cache-Control' => 'private, no-store',
         ]);
@@ -81,7 +84,7 @@ class JobOfferCoverLetterController extends Controller
 
     public function download(Request $request, JobOffer $jobOffer, CoverLetterTemplate $template): Response|RedirectResponse
     {
-        $letter = $jobOffer->savedCoverLetter()->firstOrFail();
+        $letter = $this->revision($request, $jobOffer);
         $disk = Storage::disk('local');
         $path = $request->user()->coverLetterTemplatePath();
 
@@ -105,5 +108,14 @@ class JobOfferCoverLetterController extends Controller
             'Content-Disposition' => 'attachment; filename="'.$filename.'"',
             'Cache-Control' => 'private, no-store',
         ]);
+    }
+
+    private function revision(Request $request, JobOffer $offer): CoverLetter
+    {
+        if ($request->has('revision')) {
+            return $offer->coverLetters()->where('status', 'ready')->findOrFail($request->integer('revision'));
+        }
+
+        return $offer->savedCoverLetter()->firstOrFail();
     }
 }

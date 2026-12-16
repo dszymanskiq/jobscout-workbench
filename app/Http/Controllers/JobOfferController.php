@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\FilterJobOffersRequest;
 use App\Http\Resources\JobOfferResource;
+use App\Models\CoverLetter;
 use App\Models\JobApplicationEvent;
 use App\Models\JobOffer;
 use App\Models\JobType;
@@ -22,8 +23,11 @@ class JobOfferController extends Controller
         $user = $request->user();
         $filters = $request->validated();
 
-        $offers = JobOffer::forUser($user)->with(['jobType', 'latestApplicationEvent', 'latestCoverLetter:id,job_offer_id,status,error'])
-            ->withExists(['coverLetters as has_cover_letter' => fn (Builder $query) => $query->where('status', 'ready')])
+        CoverLetter::query()->whereHas('jobOffer', fn (Builder $query) => $query->forUser($user))->expireInterrupted();
+
+        $offers = JobOffer::forUser($user)->with([
+            'jobType', 'latestApplicationEvent', 'latestCoverLetter:id,job_offer_id,status,error', 'savedCoverLetter:id,job_offer_id',
+        ])
             ->when(isset($filters['q']), function (Builder $query) use ($filters): void {
                 $term = '%'.$filters['q'].'%';
                 $query->where(fn (Builder $text) => $text->whereLike('title', $term)->orWhereLike('employer', $term));
@@ -81,6 +85,7 @@ class JobOfferController extends Controller
 
     private function coverLetter(JobOffer $offer): array
     {
+        $offer->coverLetters()->expireInterrupted();
         $latest = $offer->latestCoverLetter()->first();
         $saved = $latest?->status === 'ready' ? $latest : $offer->savedCoverLetter()->first();
 
@@ -89,9 +94,10 @@ class JobOfferController extends Controller
             'status' => $latest?->status,
             'error' => $latest?->error,
             'postingLanguage' => $offer->evidence['posting_language'] ?? null,
+            'employerLanguage' => $offer->evidence['cover_letter_language'] ?? null,
             'maxLength' => $offer->coverLetterMaxLength(),
             'employerLimit' => $offer->evidence['cover_letter_max_length'] ?? null,
-            'unaided' => $offer->evidence['cover_letter_unaided'] ?? false,
+            'unaided' => $offer->requiresUnaidedCoverLetter(),
         ];
     }
 }

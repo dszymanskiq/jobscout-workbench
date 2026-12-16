@@ -31,15 +31,21 @@ class CodingAgentRunner
                 $login = Process::path(sys_get_temp_dir())->env($this->isolatedEnvironment())
                     ->timeout(3)->run([$executable, 'login', 'status']);
             } catch (ProcessTimedOutException|ProcessRuntimeException) {
-                return 'sign_in_required';
+                return 'check_failed';
             }
 
             if ($login->failed()) {
-                return 'sign_in_required';
+                $message = $login->output().' '.$login->errorOutput();
+
+                return Str::contains($message, ['not logged in', 'not signed in'], ignoreCase: true)
+                    ? 'sign_in_required'
+                    : 'check_failed';
             }
+
+            return 'available';
         }
 
-        return 'available';
+        return 'installed';
     }
 
     public function run(CodingAgent $agent, string $prompt, float $deadline, bool $browse): array
@@ -63,11 +69,12 @@ class CodingAgentRunner
                     '--output-last-message', $directory.'/result.json', '-',
                 ], $prompt, []],
                 CodingAgent::Hermes => [[
-                    $executable, '--ignore-rules', '--toolsets', $browse ? 'browser' : 'todo', '--oneshot', $prompt,
-                ], null, []],
+                    $executable, 'chat', '--ignore-rules', '--toolsets', $browse ? 'browser' : 'todo',
+                    '--quiet', '--oneshot', '--query-file', '-',
+                ], $prompt, []],
                 CodingAgent::OpenCode => [[
-                    $executable, 'run', '--auto', '--dir', $directory, '--format', 'json', '--', $prompt,
-                ], null, [
+                    $executable, 'run', '--auto', '--dir', $directory, '--format', 'json',
+                ], $prompt, [
                     'OPENCODE_CONFIG_CONTENT' => json_encode([
                         'permission' => $browse ? ['*' => 'deny', 'webfetch' => 'allow'] : ['*' => 'deny'],
                         'share' => 'disabled',
