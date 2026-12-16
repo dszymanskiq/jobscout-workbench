@@ -61,7 +61,7 @@ A worker outside Sail can run `php artisan queue:work job-searches` against the 
 
 Use a job board’s filtered listing URL as its starting URL or optional **Search URL**. The worker starts from the saved job sources and follows their public pagination links until it reaches the last page, the offer cap, or the run time budget. It reads structured `JobPosting` evidence and asks the selected agent to assess the fit. Sites that require browser interaction, block access, or offer no supported listing markup can produce partial coverage. Enable broader scope to follow listing and application links to other public sites from the configured sources. Offers are deduplicated by normalized listing URL.
 
-The **Today** total uses `SEARCH_REPORTING_TIMEZONE` (defaults to `Europe/Warsaw`). Each run stores its scope, offer cap, source coverage, and finish reason. Open **View details** in the dashboard’s **Last search** column to see the saved offers and the settings used for that run.
+The app uses `APP_LOCAL_TIMEZONE` for timestamp display and local day boundaries such as **Today**. The default is `Europe/Warsaw`. Database timestamps use UTC. Each run stores its scope, offer cap, source coverage, and finish reason. Open **View details** in the dashboard’s **Last search** column to see the saved offers and the settings used for that run.
 
 ## Cover letter template
 

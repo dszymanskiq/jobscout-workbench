@@ -67,6 +67,9 @@ return [
 
     'timezone' => 'UTC',
 
+    // Use this time zone for local calendar boundaries and date display.
+    'local_timezone' => env('APP_LOCAL_TIMEZONE', env('SEARCH_REPORTING_TIMEZONE', 'Europe/Warsaw')),
+
     /*
     |--------------------------------------------------------------------------
     | Application Locale Configuration

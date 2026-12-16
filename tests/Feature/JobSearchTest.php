@@ -195,7 +195,7 @@ class JobSearchTest extends TestCase
 
         $this->actingAs(User::factory()->create())->withoutVite()->get(route('home'))
             ->assertInertia(fn (Assert $page) => $page->has('jobTypes', 1)
-                ->where('reportingTimezone', 'Europe/Warsaw')
+                ->where('timezone', 'Europe/Warsaw')
                 ->where('jobTypes.0.deleted_at', $type->deleted_at->toJSON())
                 ->where('jobTypes.0.allTime', 2)
                 ->where('jobTypes.0.today', 1)
@@ -203,10 +203,10 @@ class JobSearchTest extends TestCase
                 ->where('jobTypes.0.lastSearch.count', 1)
                 ->where('jobTypes.0.lastSearch.status', 'failed'));
 
-        config(['search.reporting_timezone' => 'UTC']);
+        config(['app.local_timezone' => 'UTC']);
 
         $this->get(route('home'))->assertInertia(fn (Assert $page) => $page
-            ->where('reportingTimezone', 'UTC')
+            ->where('timezone', 'UTC')
             ->where('jobTypes.0.today', 2));
 
         $this->post(route('job-types.search-runs.store', $type))->assertNotFound();

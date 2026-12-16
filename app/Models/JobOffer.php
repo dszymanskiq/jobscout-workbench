@@ -19,7 +19,7 @@ class JobOffer extends Model
     #[Scope]
     protected function admittedToday(Builder $query): void
     {
-        $today = Date::today(config('search.reporting_timezone'))->toImmutable();
+        $today = Date::today(config('app.local_timezone'))->toImmutable();
 
         $query->where('admitted_at', '>=', $today->utc())
             ->where('admitted_at', '<', $today->addDay()->utc());

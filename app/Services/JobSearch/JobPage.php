@@ -52,7 +52,7 @@ class JobPage
             try {
                 $expires = Date::parse($deadline);
                 if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $deadline)) {
-                    $expires = Date::parse($deadline, config('search.reporting_timezone'))->endOfDay();
+                    $expires = Date::parse($deadline, config('app.local_timezone'))->endOfDay();
                 }
 
                 if ($expires->isPast()) {

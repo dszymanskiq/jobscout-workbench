@@ -38,7 +38,7 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'appName' => config('app.name'),
-            'reportingTimezone' => config('search.reporting_timezone'),
+            'timezone' => config('app.local_timezone'),
         ];
     }
 }

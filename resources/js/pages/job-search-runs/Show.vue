@@ -40,7 +40,7 @@ type Coverage = {
 
 const props = defineProps<{
     appName: string;
-    reportingTimezone: string;
+    timezone: string;
     run: {
         id: number;
         agent: string;
@@ -74,7 +74,7 @@ watch(isActive, (active) => active ? start() : stop(), { immediate: true });
 const timeFormat = computed(() => new Intl.DateTimeFormat(undefined, {
     dateStyle: 'medium',
     timeStyle: 'short',
-    timeZone: props.reportingTimezone,
+    timeZone: props.timezone,
 }));
 
 function formatTime(value: string) {

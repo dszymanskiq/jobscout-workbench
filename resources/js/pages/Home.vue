@@ -15,7 +15,7 @@ type FinishedRun = {
 
 const props = defineProps<{
     appName: string;
-    reportingTimezone: string;
+    timezone: string;
     jobTypes: {
         id: number;
         name: string;
@@ -39,7 +39,7 @@ watch(hasActiveRun, (active) => active ? start() : stop(), { immediate: true });
 const timeFormat = computed(() => new Intl.DateTimeFormat(undefined, {
     dateStyle: 'medium',
     timeStyle: 'short',
-    timeZone: props.reportingTimezone,
+    timeZone: props.timezone,
 }));
 
 function runSearch(id: number) {
