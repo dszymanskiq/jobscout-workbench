@@ -20,17 +20,7 @@ class JobSearch
     {
         $deadline = microtime(true) + 275;
         $remaining = $run->max_results - $run->offers()->count();
-        $coverage = array_map(fn (array $source) => [
-            'name' => $source['name'],
-            'url' => $source['search_url'] ?? $source['url'],
-            'status' => 'pending',
-            'pages' => 0,
-            'reviewed' => 0,
-            'admitted' => 0,
-            'duplicates' => 0,
-            'unverified' => 0,
-            'notes' => [],
-        ], $run->sources);
+        $coverage = $run->initialCoverage();
 
         if ($remaining <= 0) {
             $this->finish($run, $coverage, 'limit_reached');

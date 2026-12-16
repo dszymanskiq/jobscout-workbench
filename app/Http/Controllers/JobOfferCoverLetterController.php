@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\GenerateCoverLetterRequest;
+use App\Http\Responses\CoverLetterPdfResponse;
 use App\Jobs\GenerateCoverLetter;
 use App\Models\JobOffer;
 use App\Services\CoverLetterTemplate;
@@ -72,7 +73,7 @@ class JobOfferCoverLetterController extends Controller
         ]);
     }
 
-    public function download(Request $request, JobOffer $jobOffer, CoverLetterTemplate $template): Response|RedirectResponse
+    public function download(Request $request, JobOffer $jobOffer, CoverLetterTemplate $template): CoverLetterPdfResponse|RedirectResponse
     {
         abort_if($jobOffer->cover_letter_version === null, 404);
         $disk = Storage::disk('local');
@@ -97,11 +98,7 @@ class JobOfferCoverLetterController extends Controller
         $filename = Str::limit(Str::slug("{$jobOffer->employer} {$jobOffer->title}"), 120, '');
         $filename = $filename === '' ? 'cover-letter.pdf' : "cover-letter-{$filename}.pdf";
 
-        return response($pdf, 200, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
-            'Cache-Control' => 'private, no-store',
-        ]);
+        return new CoverLetterPdfResponse($pdf, $filename);
     }
 
     private function showsCurrentDraft(Request $request, JobOffer $offer): bool

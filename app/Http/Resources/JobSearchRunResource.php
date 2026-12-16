@@ -26,17 +26,7 @@ class JobSearchRunResource extends JsonResource
                 'exclusions' => $this->profile['exclusions'] ?? [],
                 'allowOtherWebsites' => $this->profile['allow_other_websites'] ?? false,
             ],
-            'coverage' => $this->coverage ?? array_map(fn (array $source) => [
-                'name' => $source['name'],
-                'url' => $source['search_url'] ?? $source['url'],
-                'status' => 'pending',
-                'pages' => 0,
-                'reviewed' => 0,
-                'admitted' => 0,
-                'duplicates' => 0,
-                'unverified' => 0,
-                'notes' => [],
-            ], $this->sources),
+            'coverage' => $this->coverage ?? $this->initialCoverage(),
         ];
     }
 }

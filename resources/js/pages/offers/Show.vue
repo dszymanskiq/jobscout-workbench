@@ -42,7 +42,7 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                 </div>
             </header>
 
-            <dl class="offer-card offer-facts">
+            <dl class="panel-card offer-card offer-facts">
                 <div><dt>Location and work mode</dt><dd>{{ locationLabel(offer.location) || '—' }}</dd></div>
                 <div><dt>Contract</dt><dd>{{ employmentLabel(offer.employmentType) || '—' }}</dd></div>
                 <div><dt>Published pay</dt><dd>{{ salaryLabels(offer.salary).join(' · ') || '—' }}</dd></div>
@@ -55,18 +55,18 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                 <div><dt>Search run</dt><dd><Link :href="`/search-runs/${offer.searchRunId}`">View search details</Link></dd></div>
             </dl>
 
-            <section v-if="offer.fit || offer.followUp || offer.description" class="offer-card offer-evidence" aria-label="Listing evidence">
+            <section v-if="offer.fit || offer.followUp || offer.description" class="panel-card offer-card offer-evidence" aria-label="Listing evidence">
                 <div v-if="offer.fit"><h2>Why it fits</h2><p>{{ offer.fit }}</p></div>
                 <div v-if="offer.followUp"><h2>What to confirm</h2><p>{{ offer.followUp }}</p></div>
                 <div v-if="offer.description"><h2>Listing summary</h2><p>{{ offer.description }}</p></div>
             </section>
 
-            <section v-if="coverLetter" class="offer-card" aria-labelledby="cover-letter-heading">
+            <section v-if="coverLetter" class="panel-card offer-card" aria-labelledby="cover-letter-heading">
                 <h2 id="cover-letter-heading">Cover letter</h2>
                 <p class="cover-letter-text">{{ coverLetter }}</p>
             </section>
 
-            <section class="offer-card" aria-labelledby="application-heading">
+            <section class="panel-card offer-card" aria-labelledby="application-heading">
                 <div class="application-heading">
                     <div>
                         <h2 id="application-heading">Application</h2>

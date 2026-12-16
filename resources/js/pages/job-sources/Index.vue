@@ -22,7 +22,7 @@ const page = usePage();
             <p class="hint">Enabled sources are shared by all job types.</p>
             <p v-if="typeof page.flash.status === 'string'" class="status-message" role="status">{{ page.flash.status }}</p>
 
-            <div v-if="jobSources.length" class="table-card" role="region" aria-label="Global job sources" tabindex="0">
+            <div v-if="jobSources.length" class="panel-card table-card" role="region" aria-label="Global job sources" tabindex="0">
                 <table aria-label="Shared job sources">
                     <thead>
                         <tr>
@@ -48,7 +48,7 @@ const page = usePage();
                     </tbody>
                 </table>
             </div>
-            <p v-else class="empty-state">No global job sources yet.</p>
+            <p v-else class="panel-card empty-state">No global job sources yet.</p>
             <p class="hint">Direct search and verification require a search engine.</p>
         </main>
     </PanelLayout>

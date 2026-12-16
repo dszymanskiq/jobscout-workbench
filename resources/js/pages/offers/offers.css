@@ -79,14 +79,6 @@ dt {
     margin: 0 0 0.55rem;
 }
 
-.table-card,
-.offer-card,
-.empty-state {
-    border: 1px solid #d5dfd5;
-    border-radius: 0.75rem;
-    background: #fff;
-}
-
 .table-card {
     overflow-x: auto;
 }

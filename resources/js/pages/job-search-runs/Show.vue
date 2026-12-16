@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { Head, Link, usePoll } from '@inertiajs/vue3';
-import { computed, watch } from 'vue';
+import { Head, Link } from '@inertiajs/vue3';
+import { computed } from 'vue';
 import PanelLayout from '../../components/PanelLayout.vue';
+import { usePollWhile } from '../../composables/usePollWhile';
 import { applicationStatuses, employmentLabel, locationLabel, salaryLabels, webLink, type Offer } from '../offers/offer';
 import { resultLabel } from './status';
 
@@ -49,8 +50,7 @@ const props = defineProps<{
 }>();
 
 const isActive = computed(() => ['queued', 'running'].includes(props.run.status));
-const { start, stop } = usePoll(2000, { only: ['run', 'offers', 'queueWorkerOnline'] }, { autoStart: false });
-watch(isActive, (active) => active ? start() : stop(), { immediate: true });
+usePollWhile(isActive, ['run', 'offers', 'queueWorkerOnline']);
 
 const timeFormat = computed(() => new Intl.DateTimeFormat(undefined, {
     dateStyle: 'medium',

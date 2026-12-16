@@ -17,13 +17,6 @@ h1 {
     font-size: 0.9rem;
 }
 
-.table-card,
-.empty-state {
-    border: 1px solid #d5dfd5;
-    border-radius: 0.75rem;
-    background: #fff;
-}
-
 .table-card {
     overflow: auto;
 }

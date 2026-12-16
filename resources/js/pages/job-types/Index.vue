@@ -42,7 +42,7 @@ function saveChange(method: 'patch' | 'delete', path: string, data?: { direction
 
             <p v-if="typeof page.flash.status === 'string'" class="status-message" role="status">{{ page.flash.status }}</p>
 
-            <div v-if="jobTypes.length" class="table-card">
+            <div v-if="jobTypes.length" class="panel-card table-card">
                 <table>
                     <thead>
                         <tr>
@@ -92,7 +92,7 @@ function saveChange(method: 'patch' | 'delete', path: string, data?: { direction
                     </tbody>
                 </table>
             </div>
-            <div v-else class="empty-state">
+            <div v-else class="panel-card empty-state">
                 <p>No job types yet. Add a type to set the roles and websites you want to search.</p>
             </div>
         </main>

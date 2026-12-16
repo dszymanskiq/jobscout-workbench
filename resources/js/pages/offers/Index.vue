@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { Head, Link, useForm, usePage, usePoll } from '@inertiajs/vue3';
+import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import { computed, watch } from 'vue';
 import PanelLayout from '../../components/PanelLayout.vue';
+import { usePollWhile } from '../../composables/usePollWhile';
 import ApplicationAction from './ApplicationAction.vue';
 import CoverLetterRow from './CoverLetterRow.vue';
 import { employmentLabel, isGeneratingCoverLetter, locationLabel, salaryLabels, webLink, type Offer } from './offer';
@@ -24,9 +25,8 @@ const props = defineProps<{
 const form = useForm({ ...props.filters });
 const page = usePage();
 const hasPendingLetters = computed(() => props.offers.data.some((offer) => isGeneratingCoverLetter(offer.coverLetterStatus)));
-const { start, stop } = usePoll(2000, { only: ['offers', 'queueWorkerOnline'] }, { autoStart: false });
+usePollWhile(hasPendingLetters, ['offers', 'queueWorkerOnline']);
 
-watch(hasPendingLetters, (value) => value ? start() : stop(), { immediate: true });
 watch(() => props.filters, (filters) => form.defaults(filters).reset());
 
 function filterOffers() {
@@ -75,7 +75,7 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
 
             <template v-if="offers.data.length">
                 <p class="muted results-count" role="status">Showing {{ offers.meta.from }}–{{ offers.meta.to }} of {{ offers.meta.total }}</p>
-                <div class="table-card" role="region" aria-label="Offers table" tabindex="0">
+                <div class="panel-card table-card" role="region" aria-label="Offers table" tabindex="0">
                     <table>
                         <thead>
                             <tr>
@@ -135,7 +135,7 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                 </nav>
             </template>
 
-            <div v-else class="empty-state" role="status">
+            <div v-else class="panel-card empty-state" role="status">
                 <p v-if="filters.q || filters.job_type || filters.application">No offers match these filters.</p>
                 <template v-else>
                     <p>No offers saved yet.</p>
