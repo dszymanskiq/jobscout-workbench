@@ -19,6 +19,29 @@ class CodingAgentRunner
         return $path && is_file($path) && is_executable($path) ? $path : null;
     }
 
+    public function availability(CodingAgent $agent): string
+    {
+        $executable = $this->executable($agent);
+        if ($executable === null) {
+            return 'missing';
+        }
+
+        if ($agent === CodingAgent::Codex) {
+            try {
+                $login = Process::path(sys_get_temp_dir())->env($this->isolatedEnvironment())
+                    ->timeout(3)->run([$executable, 'login', 'status']);
+            } catch (ProcessTimedOutException|ProcessRuntimeException) {
+                return 'sign_in_required';
+            }
+
+            if ($login->failed()) {
+                return 'sign_in_required';
+            }
+        }
+
+        return 'available';
+    }
+
     public function run(CodingAgent $agent, string $prompt, float $deadline, bool $browse): array
     {
         $executable = $this->executable($agent)

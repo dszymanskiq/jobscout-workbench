@@ -36,6 +36,10 @@
         }
     },
     "scripts": {
+        "dev": [
+            "Composer\\Config::disableProcessTimeout",
+            "npx --no-install concurrently --kill-others --names=web,queue,vite \"php artisan serve --no-reload\" \"php artisan queue:work job-searches --timeout=300\" \"npm run dev\""
+        ],
         "test": [
             "@php artisan config:clear --ansi @no_additional_args",
             "@php artisan test"

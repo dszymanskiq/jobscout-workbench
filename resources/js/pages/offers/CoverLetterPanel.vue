@@ -8,6 +8,7 @@ const props = defineProps<{
     offerId: number;
     letter: CoverLetter;
     hasTemplate: boolean;
+    workerOnline: boolean;
 }>();
 
 const page = usePage();
@@ -16,7 +17,7 @@ const generation = useForm({ revision_id: props.letter.saved?.id ?? null });
 const edit = useForm({ revision_id: 0, body: '' });
 const busy = computed(() => isGeneratingCoverLetter(props.letter.status));
 const length = computed(() => Array.from(edit.body).length);
-const { start, stop } = usePoll(2000, { only: ['coverLetter'] }, { autoStart: false });
+const { start, stop } = usePoll(2000, { only: ['coverLetter', 'queueWorkerOnline'] }, { autoStart: false });
 
 watch(busy, (value) => value ? start() : stop(), { immediate: true });
 watch(() => props.letter.saved?.id, () => {
@@ -36,7 +37,8 @@ watch(() => props.letter.saved?.id, () => {
             </button>
         </form>
 
-        <p v-if="letter.status === 'queued'" role="status">Waiting for the worker…</p>
+        <p v-if="busy && !workerOnline" role="status">Queue worker unavailable.</p>
+        <p v-else-if="letter.status === 'queued'" role="status">Waiting for the worker…</p>
         <p v-else-if="letter.status === 'running'" role="status">Generating the cover letter…</p>
         <p v-if="page.props.errors.coverLetter || letter.error" class="letter-error" role="alert">
             {{ page.props.errors.coverLetter ?? letter.error }}

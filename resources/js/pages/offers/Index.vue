@@ -18,12 +18,13 @@ const props = defineProps<{
     filters: Filters;
     jobTypes: { id: number; name: string }[];
     hasCoverLetterTemplate: boolean;
+    queueWorkerOnline: boolean;
 }>();
 
 const form = useForm({ ...props.filters });
 const page = usePage();
 const hasPendingLetters = computed(() => props.offers.data.some((offer) => isGeneratingCoverLetter(offer.coverLetter?.status)));
-const { start, stop } = usePoll(2000, { only: ['offers'] }, { autoStart: false });
+const { start, stop } = usePoll(2000, { only: ['offers', 'queueWorkerOnline'] }, { autoStart: false });
 
 watch(hasPendingLetters, (value) => value ? start() : stop(), { immediate: true });
 watch(() => props.filters, (filters) => form.defaults(filters).reset());
@@ -118,7 +119,9 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                                     </span>
                                 </td>
                                 <td class="offer-action-cell">
-                                    <CoverLetterRow :offer="offer" :has-template="hasCoverLetterTemplate" />
+                                    <CoverLetterRow
+                                        :offer="offer" :has-template="hasCoverLetterTemplate" :worker-online="queueWorkerOnline"
+                                    />
                                 </td>
                             </tr>
                         </tbody>

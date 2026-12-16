@@ -16,6 +16,7 @@ type FinishedRun = {
 const props = defineProps<{
     appName: string;
     timezone: string;
+    queueWorkerOnline: boolean;
     jobTypes: {
         id: number;
         name: string;
@@ -32,7 +33,7 @@ const page = usePage();
 const submitting = reactive(new Set<number>());
 const searchError = computed(() => page.props.errors.search);
 const hasActiveRun = computed(() => props.jobTypes.some((type) => type.activeRun));
-const { start, stop } = usePoll(2000, { only: ['jobTypes'] }, { autoStart: false });
+const { start, stop } = usePoll(2000, { only: ['jobTypes', 'queueWorkerOnline'] }, { autoStart: false });
 
 watch(hasActiveRun, (active) => active ? start() : stop(), { immediate: true });
 
@@ -64,6 +65,7 @@ function runSearch(id: number) {
             <p v-if="searchError" class="search-error" role="alert">
                 {{ searchError }}
             </p>
+            <p v-else-if="hasActiveRun && !queueWorkerOnline" class="search-error" role="status">Queue worker unavailable.</p>
 
             <div class="table-card" role="region" aria-label="Job search results" tabindex="0">
                 <table aria-label="Offers found by job type">

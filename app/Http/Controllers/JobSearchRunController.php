@@ -8,6 +8,7 @@ use App\Jobs\RunJobSearch;
 use App\Models\JobSearchRun;
 use App\Models\JobSource;
 use App\Models\JobType;
+use App\Services\QueueWorkerStatus;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,21 +18,22 @@ use Inertia\Response;
 
 class JobSearchRunController extends Controller
 {
-    public function show(JobSearchRun $jobSearchRun): Response
+    public function show(JobSearchRun $jobSearchRun, QueueWorkerStatus $worker): Response
     {
         $jobSearchRun->loadCount('offers');
 
         return Inertia::render('job-search-runs/Show', [
             'run' => JobSearchRunResource::make($jobSearchRun)->resolve(),
+            'queueWorkerOnline' => fn () => $worker->online(),
             'offers' => fn () => JobOfferResource::collection(
                 $jobSearchRun->offers()->orderBy('id')->paginate(15),
             ),
         ]);
     }
 
-    public function store(Request $request, JobType $jobType): RedirectResponse
+    public function store(Request $request, JobType $jobType, QueueWorkerStatus $worker): RedirectResponse
     {
-        DB::transaction(function () use ($request, $jobType): void {
+        DB::transaction(function () use ($request, $jobType, $worker): void {
             $type = JobType::query()->lockForUpdate()->findOrFail($jobType->id);
 
             if ($type->searchRuns()->active()->exists()) {
@@ -60,6 +62,10 @@ class JobSearchRunController extends Controller
                 throw ValidationException::withMessages([
                     'search' => 'Enable a job source before running this search.',
                 ]);
+            }
+
+            if (($error = $worker->errorFor($settings->agent)) !== null) {
+                throw ValidationException::withMessages(['search' => $error]);
             }
 
             $run = $type->searchRuns()->create([

@@ -7,6 +7,7 @@ use App\Http\Requests\UpdateCoverLetterRequest;
 use App\Jobs\GenerateCoverLetter;
 use App\Models\JobOffer;
 use App\Services\CoverLetterTemplate;
+use App\Services\QueueWorkerStatus;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -19,18 +20,18 @@ use RuntimeException;
 
 class JobOfferCoverLetterController extends Controller
 {
-    public function generate(GenerateCoverLetterRequest $request, JobOffer $jobOffer): RedirectResponse
+    public function generate(GenerateCoverLetterRequest $request, JobOffer $jobOffer, QueueWorkerStatus $worker): RedirectResponse
     {
         $agent = $request->user()->searchSettings()->first()?->agent;
 
-        $errors = match (true) {
-            ($jobOffer->evidence['cover_letter_unaided'] ?? false) => ['coverLetter' => 'The employer asks applicants to write their own letter without assistance.'],
-            $agent === null => ['coverLetter' => 'Choose a coding agent in Settings to generate a letter.'],
-            default => [],
+        $error = match (true) {
+            ($jobOffer->evidence['cover_letter_unaided'] ?? false) => 'The employer asks applicants to write their own letter without assistance.',
+            $agent === null => 'Choose a coding agent in Settings to generate a letter.',
+            default => $worker->errorFor($agent),
         };
 
-        if ($errors !== []) {
-            throw ValidationException::withMessages($errors);
+        if ($error !== null) {
+            throw ValidationException::withMessages(['coverLetter' => $error]);
         }
 
         DB::transaction(function () use ($agent, $jobOffer, $request): void {

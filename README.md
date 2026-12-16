@@ -29,6 +29,12 @@ Open [JobScout Workbench](http://localhost:8087) after seeding a test user. Leav
 
 Laravel reaches MySQL at `mysql:3306` over the Compose network. MySQL uses a named volume and has no published host port. To change the local app port, update both `APP_PORT` and `APP_URL` in `.env`. Set `VITE_PORT` there if another project is already using 5173. Start or recreate the app container after changing either port.
 
+Sail starts the queue worker with the web app and restarts it if it exits. On a fresh database the worker waits for the migration setup above.
+
+## Run locally with native PHP
+
+With PHP 8.4, Composer, and Node installed, point `.env` at a MySQL database reachable from the host and set `APP_URL=http://localhost:8000`. After installing dependencies, generating the application key, and running migrations, use `npm ci` and `composer dev`. This starts the web app, worker, and Vite together. The worker uses the coding agents installed on your host.
+
 ## Seed a test user
 
 Laravel Fortify handles authentication. The sign-in page uses Inertia and Vue, and accounts are provisioned through the database seed.
@@ -49,15 +55,18 @@ Open **Settings** to choose a coding agent and set the maximum number of offers 
 
 ## Run job searches
 
-Select an agent and a maximum number of new offers under **Settings**. Install and sign in to that agent in the environment where the search worker runs. Put its executable on the worker’s `PATH` or set the corresponding absolute path in `SEARCH_CODEX_EXECUTABLE`, `SEARCH_HERMES_EXECUTABLE`, or `SEARCH_OPENCODE_EXECUTABLE`. Use a worker account whose default agent configuration contains only the provider and login needed for this task, with no external connectors or plugins. The Settings availability indicator checks the Laravel web process.
+Select an agent and a maximum number of new offers under **Settings**. Install and sign in to the selected agent in the worker environment. The Settings page reports which agents the worker can find and whether Codex has a local login.
 
-Start a worker with Sail once the agent is available inside the app container.
+In Sail, the `queue` service keeps agent tools and sign-in state in its own home volume. For example, install and sign in to Codex inside that service.
 
 ```sh
-./vendor/bin/sail artisan queue:work job-searches
+./vendor/bin/sail exec --user sail queue npm install -g @openai/codex
+./vendor/bin/sail exec --user sail queue codex login --device-auth
 ```
 
-A worker outside Sail can run `php artisan queue:work job-searches` against the same application database with a locally installed agent. Start one worker process per simultaneous search you want to run. The dashboard starts a background search for a single type and refreshes the counts as it runs.
+For Hermes or OpenCode, run the agent’s installation and sign-in commands in the same service as the `sail` user. Put the executable in `/home/sail/.local/bin` or set its absolute path in `SEARCH_CODEX_EXECUTABLE`, `SEARCH_HERMES_EXECUTABLE`, or `SEARCH_OPENCODE_EXECUTABLE`. Restart the service after changing its environment. Use a worker account whose default agent configuration contains only the provider and login needed for this task, with no external connectors or plugins.
+
+For a separate deployment, supervise `php artisan queue:work job-searches --timeout=300` alongside the web process. The worker and web app use the same application database. Check availability in Settings before submitting jobs.
 
 The same worker prepares cover letters on demand from the Offers table, in the language of the original posting. Open an offer to edit its draft. Copy uses the saved text, and PDF export uses the DOCX template uploaded in Settings.
 

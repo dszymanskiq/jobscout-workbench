@@ -6,15 +6,16 @@ import { isGeneratingCoverLetter, type Offer } from './offer';
 defineProps<{
     offer: Offer;
     hasTemplate: boolean;
+    workerOnline: boolean;
 }>();
 </script>
 
 <template>
     <div class="letter-cell">
         <CoverLetterActions v-if="offer.hasCoverLetter" :offer-id="offer.id" :has-template="hasTemplate" />
-        <p v-if="isGeneratingCoverLetter(offer.coverLetter?.status)" role="status">
-            {{ offer.coverLetter?.status === 'queued' ? 'Waiting for the worker…' : 'Generating the cover letter…' }}
-        </p>
+        <p v-if="isGeneratingCoverLetter(offer.coverLetter?.status) && !workerOnline" role="status">Queue worker unavailable.</p>
+        <p v-else-if="offer.coverLetter?.status === 'queued'" role="status">Waiting for the worker…</p>
+        <p v-else-if="offer.coverLetter?.status === 'running'" role="status">Generating the cover letter…</p>
         <p v-else-if="offer.coverLetter?.unaided">Employer requires an unaided letter.</p>
         <Form
             v-else-if="!offer.hasCoverLetter"

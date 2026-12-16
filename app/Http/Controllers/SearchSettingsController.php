@@ -5,7 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\CodingAgent;
 use App\Http\Requests\SaveSearchSettingsRequest;
 use App\Http\Resources\SearchSettingsResource;
-use App\Services\CodingAgentRunner;
+use App\Services\QueueWorkerStatus;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -15,7 +15,7 @@ use Inertia\Response;
 
 class SearchSettingsController extends Controller
 {
-    public function edit(Request $request, CodingAgentRunner $runner): Response
+    public function edit(Request $request, QueueWorkerStatus $worker): Response
     {
         $user = $request->user();
         $settings = $user->searchSettings()->firstOrNew();
@@ -23,10 +23,16 @@ class SearchSettingsController extends Controller
         Gate::authorize('view', $settings);
 
         Inertia::encryptHistory();
+        $agents = $worker->agents();
 
         return Inertia::render('settings/Edit', [
             'settings' => SearchSettingsResource::make($settings)->resolve(),
-            'agents' => $this->agentOptions($runner),
+            'queueWorkerOnline' => $agents !== null,
+            'agents' => array_map(fn (CodingAgent $agent) => [
+                'value' => $agent->value,
+                'label' => $agent->name,
+                'status' => $agents[$agent->value] ?? 'missing',
+            ], CodingAgent::cases()),
             'coverLetterInstructions' => $user->cover_letter_instructions,
             'hasTemplate' => Storage::disk('local')->fileExists($user->coverLetterTemplatePath()),
         ]);
@@ -44,14 +50,5 @@ class SearchSettingsController extends Controller
         Inertia::flash('status', 'Settings saved.');
 
         return to_route('settings.edit');
-    }
-
-    private function agentOptions(CodingAgentRunner $runner): array
-    {
-        return array_map(fn (CodingAgent $agent) => [
-            'value' => $agent->value,
-            'label' => $agent->name,
-            'installed' => $runner->executable($agent) !== null,
-        ], CodingAgent::cases());
     }
 }

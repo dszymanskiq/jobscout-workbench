@@ -4,12 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Http\Resources\JobTypeResource;
 use App\Models\JobType;
+use App\Services\QueueWorkerStatus;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class DashboardController extends Controller
 {
-    public function __invoke(): Response
+    public function __invoke(QueueWorkerStatus $worker): Response
     {
         $jobTypes = JobType::withTrashed()
             ->where(fn ($query) => $query->whereNull('deleted_at')->orWhereHas('searchRuns'))
@@ -21,6 +22,7 @@ class DashboardController extends Controller
 
         return Inertia::render('Home', [
             'jobTypes' => JobTypeResource::collection($jobTypes)->resolve(),
+            'queueWorkerOnline' => fn () => $worker->online(),
         ]);
     }
 }

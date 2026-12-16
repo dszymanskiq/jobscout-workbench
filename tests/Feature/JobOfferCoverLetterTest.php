@@ -8,6 +8,7 @@ use App\Models\JobOffer;
 use App\Models\JobType;
 use App\Models\User;
 use App\Services\CodingAgentRunner;
+use App\Services\QueueWorkerStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Process\PendingProcess;
@@ -31,6 +32,7 @@ class JobOfferCoverLetterTest extends TestCase
         config(['search.executables.codex' => PHP_BINARY]);
         $owner = User::factory()->create(['cover_letter_instructions' => 'Mention my confirmed work on payment APIs.']);
         $owner->searchSettings()->create(['agent' => CodingAgent::Codex]);
+        $this->fakeQueueWorker(CodingAgent::Codex);
         $offer = $this->offer($owner, [
             'posting_language' => 'Polish',
             'cover_letter_language' => 'English',
@@ -96,6 +98,7 @@ class JobOfferCoverLetterTest extends TestCase
         config(['search.executables.hermes' => PHP_BINARY]);
         $owner = User::factory()->create();
         $owner->searchSettings()->create(['agent' => CodingAgent::Hermes]);
+        $this->fakeQueueWorker(CodingAgent::Hermes);
         $offer = $this->offer($owner, ['posting_language' => 'Polish']);
         $saved = $offer->coverLetters()->create(['body' => 'Existing draft', 'language' => 'Polish', 'status' => 'ready']);
 
@@ -179,6 +182,7 @@ class JobOfferCoverLetterTest extends TestCase
         config(['search.executables.opencode' => PHP_BINARY]);
         $owner = User::factory()->create(['cover_letter_instructions' => 'Mention my confirmed work on payment APIs.']);
         $owner->searchSettings()->create(['agent' => CodingAgent::OpenCode]);
+        $this->fakeQueueWorker(CodingAgent::OpenCode);
         $offer = $this->offer($owner, ['cover_letter_language' => 'English']);
         $this->actingAs($owner)->post(route('job-offers.cover-letter.generate', $offer))
             ->assertRedirectToRoute('job-offers.show', $offer);
@@ -216,6 +220,7 @@ class JobOfferCoverLetterTest extends TestCase
         config(['search.executables.hermes' => PHP_BINARY]);
         $owner = User::factory()->create();
         $owner->searchSettings()->create(['agent' => CodingAgent::Hermes]);
+        $this->fakeQueueWorker(CodingAgent::Hermes);
         $offer = $this->offer($owner);
         $this->actingAs($owner)->post(route('job-offers.cover-letter.generate', $offer))
             ->assertRedirectToRoute('job-offers.show', $offer);
@@ -230,6 +235,26 @@ class JobOfferCoverLetterTest extends TestCase
         $unaided = $this->offer($owner, ['posting_language' => 'Polish', 'cover_letter_unaided' => true]);
         $this->post(route('job-offers.cover-letter.generate', $unaided))->assertSessionHasErrors('coverLetter');
         Queue::assertPushed(GenerateCoverLetter::class, 1);
+    }
+
+    public function test_generation_reports_an_offline_worker_and_a_missing_codex_login(): void
+    {
+        Queue::fake();
+        $owner = User::factory()->create();
+        $owner->searchSettings()->create(['agent' => CodingAgent::Codex]);
+        $offer = $this->offer($owner, ['posting_language' => 'Polish']);
+        $url = route('job-offers.cover-letter.generate', $offer);
+
+        $this->actingAs($owner)->post($url)->assertSessionHasErrors([
+            'coverLetter' => 'Queue worker unavailable. Start the JobScout worker and try again.',
+        ]);
+
+        app(QueueWorkerStatus::class)->publish(['codex' => 'sign_in_required']);
+        $this->post($url)->assertSessionHasErrors([
+            'coverLetter' => 'Sign in to Codex on the queue worker and try again.',
+        ]);
+        Queue::assertNothingPushed();
+        $this->assertDatabaseCount('cover_letters', 0);
     }
 
     private function offer(User $owner, array $evidence = []): JobOffer

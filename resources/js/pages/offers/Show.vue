@@ -11,6 +11,7 @@ const props = defineProps<{
     offer: Offer;
     coverLetter: CoverLetter;
     hasCoverLetterTemplate: boolean;
+    queueWorkerOnline: boolean;
     applicationHistory: { id: number; sent: boolean; recordedAt: string }[];
 }>();
 
@@ -63,7 +64,9 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
             </section>
 
             <section class="offer-card" aria-labelledby="cover-letter-heading">
-                <CoverLetterPanel :offer-id="offer.id" :letter="coverLetter" :has-template="hasCoverLetterTemplate" />
+                <CoverLetterPanel
+                    :offer-id="offer.id" :letter="coverLetter" :has-template="hasCoverLetterTemplate" :worker-online="queueWorkerOnline"
+                />
             </section>
 
             <section class="offer-card" aria-labelledby="application-heading">

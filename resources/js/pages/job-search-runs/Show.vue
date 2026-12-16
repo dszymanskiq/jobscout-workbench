@@ -21,6 +21,7 @@ type Coverage = {
 const props = defineProps<{
     appName: string;
     timezone: string;
+    queueWorkerOnline: boolean;
     run: {
         id: number;
         agent: string;
@@ -48,7 +49,7 @@ const props = defineProps<{
 }>();
 
 const isActive = computed(() => ['queued', 'running'].includes(props.run.status));
-const { start, stop } = usePoll(2000, { only: ['run', 'offers'] }, { autoStart: false });
+const { start, stop } = usePoll(2000, { only: ['run', 'offers', 'queueWorkerOnline'] }, { autoStart: false });
 watch(isActive, (active) => active ? start() : stop(), { immediate: true });
 
 const timeFormat = computed(() => new Intl.DateTimeFormat(undefined, {
@@ -101,7 +102,7 @@ function coverageLabel(status: string) {
                     <h1>{{ run.profile.name }}</h1>
                 </div>
                 <span class="status-pill" :class="{ 'status-failed': run.status === 'failed' }">
-                    {{ resultLabel(run) }}
+                    {{ isActive && !queueWorkerOnline ? 'Queue worker unavailable' : resultLabel(run) }}
                 </span>
             </header>
 

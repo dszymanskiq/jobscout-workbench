@@ -7,6 +7,7 @@ use App\Http\Resources\JobOfferResource;
 use App\Models\JobApplicationEvent;
 use App\Models\JobOffer;
 use App\Models\JobType;
+use App\Services\QueueWorkerStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,7 +17,7 @@ use Inertia\Response;
 
 class JobOfferController extends Controller
 {
-    public function index(FilterJobOffersRequest $request): Response|RedirectResponse
+    public function index(FilterJobOffersRequest $request, QueueWorkerStatus $worker): Response|RedirectResponse
     {
         $user = $request->user();
         $filters = $request->validated();
@@ -44,6 +45,7 @@ class JobOfferController extends Controller
 
         return Inertia::render('offers/Index', [
             'offers' => JobOfferResource::collection($page),
+            'queueWorkerOnline' => fn () => $worker->online(),
             'hasCoverLetterTemplate' => Storage::disk('local')->fileExists($user->coverLetterTemplatePath()),
             'filters' => [
                 'q' => $filters['q'] ?? '',
@@ -56,7 +58,7 @@ class JobOfferController extends Controller
         ]);
     }
 
-    public function show(Request $request, JobOffer $jobOffer): Response
+    public function show(Request $request, JobOffer $jobOffer, QueueWorkerStatus $worker): Response
     {
         $jobOffer->load(['jobType', 'latestApplicationEvent']);
 
@@ -64,6 +66,7 @@ class JobOfferController extends Controller
 
         return Inertia::render('offers/Show', [
             'offer' => JobOfferResource::make($jobOffer)->resolve(),
+            'queueWorkerOnline' => fn () => $worker->online(),
             'coverLetter' => fn () => $this->coverLetter($jobOffer),
             'hasCoverLetterTemplate' => Storage::disk('local')->fileExists($request->user()->coverLetterTemplatePath()),
             'applicationHistory' => $jobOffer->applicationEvents()->latest('id')->get()->map(
