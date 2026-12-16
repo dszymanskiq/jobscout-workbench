@@ -38,6 +38,7 @@ class JobOfferCoverLetterTest extends TestCase
             'posting_language' => 'Polish',
             'cover_letter_language' => 'English',
             'cover_letter_max_length' => 500,
+            'cover_letter_unaided' => true,
             'description' => 'Maintain billing integrations.',
         ]);
         $generate = route('job-offers.cover-letter.generate', $offer);
@@ -298,7 +299,7 @@ class JobOfferCoverLetterTest extends TestCase
         Process::assertRanTimes(fn (PendingProcess $process) => true, 2);
     }
 
-    public function test_generation_requires_a_verified_posting_language_and_honors_unaided_rules(): void
+    public function test_generation_requires_a_verified_posting_language(): void
     {
         Queue::fake();
         config(['search.executables.hermes' => PHP_BINARY]);
@@ -316,26 +317,27 @@ class JobOfferCoverLetterTest extends TestCase
         $this->assertNull($letter->body);
         Process::assertRanTimes(fn (PendingProcess $process) => true, 1);
 
-        $unaided = $this->offer($owner, ['posting_language' => 'Polish', 'cover_letter_unaided' => true]);
-        $this->post(route('job-offers.cover-letter.generate', $unaided))->assertSessionHasErrors('coverLetter');
         Queue::assertPushed(GenerateCoverLetter::class, 1);
     }
 
-    public function test_a_rule_discovered_during_the_legacy_lookup_stops_the_writing_call(): void
+    public function test_generation_continues_if_the_legacy_lookup_returns_an_unaided_rule(): void
     {
         $offer = $this->offer(User::factory()->create());
         $offer->update(['evidence' => ['posting_language' => 'Polish']]);
         $letter = $offer->coverLetters()->create(['status' => 'queued', 'agent' => CodingAgent::Codex, 'language' => 'Polish']);
         $runner = $this->mock(CodingAgentRunner::class, function ($mock) {
-            $mock->shouldReceive('run')->once()
-                ->andReturn(['posting_language' => 'Polish', 'cover_letter_unaided' => true]);
+            $mock->shouldReceive('run')->twice()
+                ->andReturn(
+                    ['posting_language' => 'Polish', 'cover_letter_unaided' => true],
+                    ['body' => 'Dzień dobry, chętnie dołączę do zespołu.'],
+                );
         });
 
         (new GenerateCoverLetter($letter->id))->handle($runner);
 
-        $this->assertSame('failed', $letter->refresh()->status);
-        $this->assertSame(CoverLetter::UNAIDED_MESSAGE, $letter->error);
-        $this->assertTrue($offer->refresh()->requiresUnaidedCoverLetter());
+        $this->assertSame('ready', $letter->refresh()->status);
+        $this->assertSame('Dzień dobry, chętnie dołączę do zespołu.', $letter->body);
+        $this->assertArrayHasKey('cover_letter_max_length', $offer->refresh()->evidence);
     }
 
     public function test_generation_reports_an_offline_worker_and_a_missing_codex_login(): void
@@ -375,7 +377,7 @@ class JobOfferCoverLetterTest extends TestCase
             'employer' => 'Example Company',
             'listing_url' => $url = "https://board.example/jobs/{$run->id}",
             'url_hash' => hash('sha256', $url),
-            'evidence' => $evidence + ['cover_letter_unaided' => false],
+            'evidence' => $evidence + ['cover_letter_max_length' => null],
             'admitted_at' => now(),
         ]);
     }

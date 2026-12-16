@@ -97,7 +97,6 @@ class JobOfferController extends Controller
             'employerLanguage' => $offer->evidence['cover_letter_language'] ?? null,
             'maxLength' => $offer->coverLetterMaxLength(),
             'employerLimit' => $offer->evidence['cover_letter_max_length'] ?? null,
-            'unaided' => $offer->requiresUnaidedCoverLetter(),
         ];
     }
 }

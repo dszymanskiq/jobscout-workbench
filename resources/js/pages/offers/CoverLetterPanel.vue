@@ -36,8 +36,7 @@ function loadSavedDraft() {
     <div class="letter-panel">
         <h2 id="cover-letter-heading">Cover letter</h2>
 
-        <p v-if="letter.unaided">The employer asks applicants to write their own letter without assistance.</p>
-        <form v-else class="letter-form" @submit.prevent="generation.post(`${path}/generate`, { preserveScroll: true })">
+        <form class="letter-form" @submit.prevent="generation.post(`${path}/generate`, { preserveScroll: true })">
             <button type="submit" class="button button-primary" :disabled="busy || generation.processing || edit.isDirty">
                 {{ letter.saved ? 'Regenerate' : 'Generate cover letter' }}
             </button>

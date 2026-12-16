@@ -25,11 +25,9 @@ class JobOfferCoverLetterController extends Controller
     {
         $agent = $request->user()->searchSettings()->first()?->agent;
 
-        $error = match (true) {
-            $jobOffer->requiresUnaidedCoverLetter() => CoverLetter::UNAIDED_MESSAGE,
-            $agent === null => 'Choose a coding agent in Settings to generate a letter.',
-            default => $worker->errorFor($agent),
-        };
+        $error = $agent === null
+            ? 'Choose a coding agent in Settings to generate a letter.'
+            : $worker->errorFor($agent);
 
         if ($error !== null) {
             throw ValidationException::withMessages(['coverLetter' => $error]);

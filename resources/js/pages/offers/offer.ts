@@ -30,7 +30,6 @@ export type Offer = {
 type CoverLetterState = {
     status: 'queued' | 'running' | 'ready' | 'failed' | null;
     error: string | null;
-    unaided: boolean;
 };
 
 export type CoverLetter = CoverLetterState & {

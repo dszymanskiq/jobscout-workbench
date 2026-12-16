@@ -32,7 +32,6 @@ class JobOfferResource extends JsonResource
             'coverLetter' => $this->when($this->relationLoaded('latestCoverLetter'), fn () => [
                 'status' => $this->latestCoverLetter?->status,
                 'error' => $this->latestCoverLetter?->error,
-                'unaided' => $this->requiresUnaidedCoverLetter(),
             ]),
         ];
     }

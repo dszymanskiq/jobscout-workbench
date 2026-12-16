@@ -60,11 +60,6 @@ class JobOffer extends Model
         return min($this->evidence['cover_letter_max_length'] ?? CoverLetter::MAX_LENGTH, CoverLetter::MAX_LENGTH);
     }
 
-    public function requiresUnaidedCoverLetter(): bool
-    {
-        return $this->evidence['cover_letter_unaided'] ?? false;
-    }
-
     public static function coverLetterEvidence(array $data): array
     {
         $language = function (mixed $value): ?string {
@@ -81,7 +76,6 @@ class JobOffer extends Model
             'posting_language' => $language($data['posting_language'] ?? null),
             'cover_letter_language' => $language($data['cover_letter_language'] ?? null),
             'cover_letter_max_length' => $length === false ? null : $length,
-            'cover_letter_unaided' => ($data['cover_letter_unaided'] ?? null) === true,
         ];
     }
 

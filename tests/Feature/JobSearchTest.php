@@ -83,7 +83,6 @@ class JobSearchTest extends TestCase
             'posting_language' => '<b>Polish</b>',
             'cover_letter_language' => 'English',
             'cover_letter_max_length' => 1500,
-            'cover_letter_unaided' => true,
             'salary' => ['currency' => '<b>PLN</b>', 'value' => ['minValue' => 100, 'unitText' => '<i>HOUR</i>']],
             'application' => ['status' => 'unverified', 'url' => 'ftp://board.example/apply'],
         ];
@@ -116,7 +115,6 @@ class JobSearchTest extends TestCase
         $this->assertSame('Polish', $offer->evidence['posting_language']);
         $this->assertSame('English', $offer->evidence['cover_letter_language']);
         $this->assertSame(1500, $offer->evidence['cover_letter_max_length']);
-        $this->assertTrue($offer->evidence['cover_letter_unaided']);
         $this->assertSame('PLN', $offer->evidence['salary']['currency']);
         $this->assertSame(100, $offer->evidence['salary']['value']['minValue']);
         $this->assertSame('HOUR', $offer->evidence['salary']['value']['unitText']);

@@ -18,7 +18,6 @@ defineProps<{
         <p v-if="isGeneratingCoverLetter(offer.coverLetter?.status) && !workerOnline" role="status">Queue worker unavailable.</p>
         <p v-else-if="offer.coverLetter?.status === 'queued'" role="status">Waiting for the worker…</p>
         <p v-else-if="offer.coverLetter?.status === 'running'" role="status">Generating the cover letter…</p>
-        <p v-else-if="offer.coverLetter?.unaided">Employer requires an unaided letter.</p>
         <Form
             v-else-if="!offer.coverLetterRevisionId"
             :action="`/offers/${offer.id}/cover-letter/generate`" method="post"

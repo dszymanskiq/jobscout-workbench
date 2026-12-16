@@ -42,7 +42,7 @@ Use job_type.criteria to judge the role and duties. Each nonempty line in job_ty
 Exclude previously saved URLs and uncertain or inactive listings. Include only listings you could open and verify. Report inaccessible pages in source coverage. Use the actual canonical listing URL and preserve parameters that identify the job. Stop when you reach max_offers, exhaust the sources, or approach the time budget. Preserve enough time to return the results, even if coverage is partial.
 Return only a JSON object with offers and sources. Use zero-based source indices from the input. Summarize the evidence you saw and record unavailable or skipped sources. Omit unknown optional fields.
 Use TELECOMMUTE, HYBRID, or ON_SITE for location.mode where known. Put any published office frequency in location.office_days.
-Record posting_language from the original job description, even if your summary uses a different language. Include cover_letter_language only when the employer explicitly requires a language for the letter or application text. Include cover_letter_max_length for an explicit cover-letter character limit. Set cover_letter_unaided to true only when the employer requires the applicant to write the letter without assistance.
+Record posting_language from the original job description, even if your summary uses a different language. Include cover_letter_language only when the employer explicitly requires a language for the letter or application text. Include cover_letter_max_length for an explicit cover-letter character limit.
 Example:
 {
   "offers": [{

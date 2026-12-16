@@ -19,8 +19,6 @@ class CoverLetter extends Model
 
     public const GENERATION_TIMEOUT = 120;
 
-    public const UNAIDED_MESSAGE = 'The employer asks applicants to write their own letter without assistance.';
-
     public function jobOffer(): BelongsTo
     {
         return $this->belongsTo(JobOffer::class);
