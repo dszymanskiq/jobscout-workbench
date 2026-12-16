@@ -7,6 +7,7 @@ use App\Models\JobSearchRun;
 use GuzzleHttp\Psr7\Uri;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 class JobSearch
@@ -100,7 +101,7 @@ class JobSearch
 
     private function offer(array $candidate, ?string $source): ?array
     {
-        $title = PlainText::from($candidate['title'] ?? null);
+        $title = $this->text($candidate['title'] ?? null);
         $url = $this->listingUrl($candidate['url'] ?? null);
         if ($title === null || $url === null) {
             return null;
@@ -110,18 +111,18 @@ class JobSearch
 
         return [
             'title' => $title,
-            'employer' => PlainText::from($candidate['employer'] ?? null) ?? 'Undisclosed employer',
+            'employer' => $this->text($candidate['employer'] ?? null) ?? 'Undisclosed employer',
             'url' => $url,
             'job_source' => $source,
-            'description' => PlainText::from($candidate['description'] ?? null, 5500),
-            'fit' => PlainText::from($candidate['fit'] ?? null, 500),
-            'published' => PlainText::from($candidate['published'] ?? null, 100),
-            'deadline' => PlainText::from($candidate['deadline'] ?? null, 100),
+            'description' => $this->text($candidate['description'] ?? null, 5500),
+            'fit' => $this->text($candidate['fit'] ?? null, 500),
+            'published' => $this->text($candidate['published'] ?? null, 100),
+            'deadline' => $this->text($candidate['deadline'] ?? null, 100),
             'location' => $this->details((array) ($candidate['location'] ?? [])),
             'employment_type' => $this->details($candidate['employment_type'] ?? null),
             'salary' => $this->details($candidate['salary'] ?? null),
             'application' => [
-                'status' => PlainText::from($application['status'] ?? null, 40) ?? 'unverified',
+                'status' => $this->text($application['status'] ?? null, 40) ?? 'unverified',
                 'url' => $this->listingUrl($application['url'] ?? null, stripTracking: false),
             ],
         ];
@@ -172,7 +173,7 @@ class JobSearch
             }
 
             foreach (array_slice((array) ($report['notes'] ?? []), 0, 5) as $note) {
-                if (($text = PlainText::from($note, 500)) !== null) {
+                if (($text = $this->text($note, 500)) !== null) {
                     $coverage[$index]['notes'][] = $text;
                 }
             }
@@ -183,11 +184,11 @@ class JobSearch
                 }
 
                 $url = $this->listingUrl($lead['url'] ?? null);
-                $reason = PlainText::from($lead['reason'] ?? null, 500);
+                $reason = $this->text($lead['reason'] ?? null, 500);
                 if ($url !== null && $reason !== null) {
                     $coverage[$index]['leads'][] = [
                         'url' => $url,
-                        'title' => PlainText::from($lead['title'] ?? null) ?? $url,
+                        'title' => $this->text($lead['title'] ?? null) ?? $url,
                         'reason' => $reason,
                     ];
                 }
@@ -215,10 +216,30 @@ class JobSearch
     {
         return match (true) {
             is_array($value) => array_map($this->details(...), $value),
-            is_string($value) => PlainText::from($value),
+            is_string($value) => $this->text($value),
             is_float($value) && ! is_finite($value) => null,
             default => $value,
         };
+    }
+
+    private function text(mixed $value, int $length = 255): ?string
+    {
+        if (! is_string($value)) {
+            return null;
+        }
+
+        $text = Str::of($value)
+            ->replaceMatches('~</(?:p|li|div|h[1-6])>|<br\s*/?>~i', ' ')
+            ->stripTags()
+            ->value();
+
+        $text = Str::of(html_entity_decode($text, ENT_QUOTES | ENT_HTML5))
+            ->replaceMatches('/[\x00-\x08\x0E-\x1F\x7F]/', '')
+            ->squish()
+            ->substr(0, $length)
+            ->value();
+
+        return $text === '' ? null : $text;
     }
 
     private function admit(JobSearchRun $run, array $offer): bool
