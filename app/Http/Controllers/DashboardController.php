@@ -11,7 +11,13 @@ class DashboardController extends Controller
 {
     public function __invoke(): Response
     {
-        $jobTypes = JobType::query()->inDisplayOrder()->get(['id', 'name']);
+        $jobTypes = JobType::withTrashed()
+            ->where(fn ($query) => $query->whereNull('deleted_at')->orWhereHas('searchRuns'))
+            ->inDisplayOrder()
+            ->select('id', 'name', 'deleted_at')
+            ->with(['activeRun', 'lastFinishedRun' => fn ($query) => $query->withCount('offers')])
+            ->withCount(['offers', 'offers as today_count' => fn ($query) => $query->admittedToday()])
+            ->get();
 
         return Inertia::render('Home', [
             'jobTypes' => JobTypeResource::collection($jobTypes)->resolve(),

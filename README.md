@@ -47,7 +47,23 @@ Enter one location option per line. A vacancy must match at least one option and
 
 Open **Settings** to choose a coding agent and set the maximum number of offers per search. Each agent uses its default configuration.
 
-The Settings page checks whether the selected agent's CLI is available to the Laravel app. Its executable must be on the app's `PATH` or configured with an absolute path in `.env` using `SEARCH_CODEX_EXECUTABLE`, `SEARCH_HERMES_EXECUTABLE`, or `SEARCH_OPENCODE_EXECUTABLE`. With Sail, those paths refer to files inside the container.
+## Run job searches
+
+Select an agent and a maximum number of new offers under **Settings**. Install and sign in to that agent in the environment where the search worker runs. Put its executable on the worker’s `PATH` or set the corresponding absolute path in `SEARCH_CODEX_EXECUTABLE`, `SEARCH_HERMES_EXECUTABLE`, or `SEARCH_OPENCODE_EXECUTABLE`. Use a worker account whose default agent configuration contains only the provider and login needed for this task, with no external connectors or plugins. The Settings availability indicator checks the Laravel web process.
+
+Start a worker with Sail once the agent is available inside the app container.
+
+```sh
+./vendor/bin/sail artisan queue:work job-searches
+```
+
+A worker outside Sail can run `php artisan queue:work job-searches` against the same application database with a locally installed agent. Start one worker process per simultaneous search you want to run. The dashboard starts a background search for a single type and refreshes the counts as it runs.
+
+Use a job board’s filtered listing URL as its starting URL or optional **Search URL**. The worker passes those URLs, the job profile, the offer cap, and the website scope to the selected agent. The agent navigates the sources, handles pagination, evaluates listings, and reports what it found and what it could access. Enabling broader scope instructs the agent to follow listing and application links to other public sites from the configured sources. Laravel saves the results and deduplicates by normalized listing URL.
+
+The agent needs a public-web tool on its worker. For Codex, install Playwright MCP (`npm install -g @playwright/mcp@0.0.87`) and Chrome, then put `playwright-mcp` on the worker’s `PATH` or set `SEARCH_BROWSER_EXECUTABLE`. Codex runs with `--dangerously-bypass-approvals-and-sandbox`. It opens an isolated browser for each run and uses its native live web tool when Playwright MCP is unavailable. Hermes uses its browser toolset. OpenCode runs with `--auto` and uses `webfetch` through its permission config. Coverage depends on the selected runtime’s ability to open the source.
+
+The app uses `APP_LOCAL_TIMEZONE` for timestamp display and local day boundaries such as **Today**. The default is `Europe/Warsaw`. Database timestamps use UTC. Each run stores its scope, offer cap, source coverage, and finish reason. Open **View details** in the dashboard’s **Last search** column to see the saved offers and the settings used for that run.
 
 ## Cover letter template
 

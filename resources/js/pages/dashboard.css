@@ -50,6 +50,7 @@ tbody tr {
 }
 
 .run-button {
+    min-width: 6rem;
     min-height: 2.25rem;
     padding: 0.4rem 0.7rem;
     white-space: nowrap;
@@ -73,8 +74,44 @@ tbody tr {
     font-weight: 600;
 }
 
-.availability {
-    margin: 0.85rem 0 0;
+.run-button.run-active {
+    border-color: #b6dacc;
+    color: #155739;
+    background: #e7f5ed;
+}
+
+.run-count {
+    font-weight: 650;
+}
+
+.run-status,
+.run-time {
+    display: block;
+    margin-top: 0.25rem;
     color: #45554a;
-    font-size: 0.875rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.run-failed,
+.search-error {
+    color: #8d2922;
+}
+
+.search-error {
+    margin: -0.5rem 0 1rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid #e8c1bd;
+    border-radius: 0.55rem;
+    background: #fff3f1;
+}
+
+.details-link {
+    display: block;
+    margin-top: 0.25rem;
+    color: #234b36;
+    font-size: 0.75rem;
+    font-weight: 650;
+    white-space: nowrap;
 }

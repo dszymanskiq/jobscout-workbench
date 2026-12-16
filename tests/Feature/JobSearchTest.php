@@ -1,0 +1,260 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\CodingAgent;
+use App\Jobs\RunJobSearch;
+use App\Models\JobSearchRun;
+use App\Models\JobSource;
+use App\Models\JobType;
+use App\Models\User;
+use App\Services\JobSearch\JobSearch;
+use App\Services\JobSearch\JobSearchAgent;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\Process;
+use Inertia\Testing\AssertableInertia as Assert;
+use Mockery;
+use PDOException;
+use Tests\TestCase;
+
+class JobSearchTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_one_job_is_enqueued_for_each_type_and_the_run_snapshots_its_configuration(): void
+    {
+        $owner = User::factory()->create();
+        $settings = $owner->searchSettings()->create(['agent' => CodingAgent::Codex, 'max_results' => 3]);
+        $development = JobType::create(['name' => 'Development', 'exclusions' => ['Office only']]);
+        $writing = JobType::create(['name' => 'Technical writing']);
+        JobSource::create(['name' => 'Global', 'url' => 'https://board.example/jobs']);
+        JobSource::create(['name' => 'Disabled', 'url' => 'https://disabled.example/jobs', 'enabled' => false]);
+        $development->sources()->create(['name' => 'Development source', 'url' => 'https://dev.example/jobs']);
+        $writing->sources()->create(['name' => 'Writing source', 'url' => 'https://writing.example/jobs']);
+
+        $this->post(route('job-types.search-runs.store', $development))->assertRedirectToRoute('login');
+        $this->actingAs($owner)->post(route('job-types.search-runs.store', $development))->assertRedirectToRoute('home');
+        $settings->update(['agent' => CodingAgent::Hermes, 'max_results' => 10]);
+        $this->post(route('job-types.search-runs.store', $development))->assertRedirectToRoute('home');
+        $this->post(route('job-types.search-runs.store', $writing))->assertRedirectToRoute('home');
+
+        $run = $development->searchRuns()->sole();
+        $this->assertSame('queued', $run->status);
+        $this->assertSame(CodingAgent::Codex, $run->agent);
+        $this->assertSame(3, $run->max_results);
+        $this->assertSame(['Office only'], $run->profile['exclusions']);
+        $this->assertSame(['Development source', 'Global'], array_column($run->sources, 'name'));
+        $this->assertSame(CodingAgent::Hermes, $writing->searchRuns()->sole()->agent);
+        $this->assertDatabaseCount('jobs', 2);
+    }
+
+    public function test_agent_offers_are_normalized_deduplicated_and_saved_up_to_the_cap(): void
+    {
+        $run = $this->runFor(JobType::create(['name' => 'Development']), 2);
+        $base = 'https://board.example/jobs/offer';
+        $listing = [
+            'source' => 0,
+            'title' => "<strong>Develo\u{0000}per</strong>",
+            'employer' => '<b>Employer &amp; Co '.str_repeat('Ż', 255).'</b>',
+            'description' => '<p>Build Laravel&nbsp;applications.</p><p>Maintain APIs &amp; integrations.<br>Review code.</p>',
+            'fit' => '<b>Laravel duties fit.</b>',
+            'salary' => ['currency' => '<b>PLN</b>', 'value' => ['minValue' => 100, 'unitText' => '<i>HOUR</i>']],
+            'application' => ['status' => 'unverified', 'url' => 'ftp://board.example/apply'],
+        ];
+        $agent = Mockery::mock(JobSearchAgent::class);
+        $agent->shouldReceive('executable')->once()->with(CodingAgent::Codex)->andReturn('/agent');
+        $agent->shouldReceive('search')->once()
+            ->with(Mockery::on(fn (JobSearchRun $snapshot) => $snapshot->is($run)), [], 2, Mockery::type('float'))
+            ->andReturn([
+                'offers' => [
+                    $listing + ['url' => 'ftp://board.example/jobs/invalid'],
+                    $listing + ['url' => $base.'?id=1&utm_source=agent'],
+                    $listing + ['url' => $base.'?id=1&fbclid=duplicate'],
+                    $listing + ['url' => $base.'?id=2'],
+                    $listing + ['url' => $base.'?id=3'],
+                ],
+                'sources' => [['source' => 0, 'status' => 'limit_reached', 'reviewed' => 5]],
+            ]);
+
+        $job = new RunJobSearch($run->id);
+        $job->handle(new JobSearch($agent));
+        $job->handle(new JobSearch($agent));
+
+        $this->assertSame([$base.'?id=1', $base.'?id=2'], $run->offers()->orderBy('id')->pluck('listing_url')->all());
+        $offer = $run->offers()->orderBy('id')->first();
+        $this->assertSame('Developer', $offer->title);
+        $this->assertSame('Employer & Co '.str_repeat('Ż', 241), $offer->employer);
+        $this->assertSame('Build Laravel applications. Maintain APIs & integrations. Review code.', $offer->evidence['description']);
+        $this->assertSame('Laravel duties fit.', $offer->evidence['fit']);
+        $this->assertSame('PLN', $offer->evidence['salary']['currency']);
+        $this->assertSame(100, $offer->evidence['salary']['value']['minValue']);
+        $this->assertSame('HOUR', $offer->evidence['salary']['value']['unitText']);
+        $this->assertSame('unverified', $offer->evidence['application']['status']);
+        $this->assertNull($offer->evidence['application']['url']);
+        $this->assertSame('limit_reached', $run->refresh()->finish_reason);
+        $this->assertSame(2, $run->coverage[0]['admitted']);
+        $this->assertSame(1, $run->coverage[0]['duplicates']);
+        $this->assertSame(1, $run->coverage[0]['unverified']);
+    }
+
+    public function test_search_passes_saved_urls_to_the_agent_and_records_its_coverage(): void
+    {
+        $type = JobType::create(['name' => 'Development']);
+        $previous = $this->runFor($type, 3);
+        $knownUrl = 'https://board.example/jobs/1';
+        $previous->offers()->create([
+            'job_type_id' => $type->id,
+            'title' => 'Developer',
+            'employer' => 'Employer',
+            'listing_url' => $knownUrl,
+            'url_hash' => hash('sha256', $knownUrl),
+            'evidence' => [],
+            'admitted_at' => now(),
+        ]);
+
+        $run = $this->runFor($type, 3);
+        $agent = Mockery::mock(JobSearchAgent::class);
+        $agent->shouldReceive('executable')->once()->andReturn('/agent');
+        $agent->shouldReceive('search')->once()
+            ->with(Mockery::on(fn (JobSearchRun $snapshot) => $snapshot->is($run)), [$knownUrl], 3, Mockery::type('float'))
+            ->andReturn([
+                'offers' => [['source' => 0, 'url' => 'https://board.example/jobs/36', 'title' => 'Developer']],
+                'sources' => [['source' => 0, 'status' => 'exhausted', 'pages' => 6, 'reviewed' => 36]],
+            ]);
+
+        (new RunJobSearch($run->id))->handle(new JobSearch($agent));
+
+        $this->assertSame('sources_exhausted', $run->refresh()->finish_reason);
+        $this->assertSame(6, $run->coverage[0]['pages']);
+        $this->assertSame(36, $run->coverage[0]['reviewed']);
+        $this->assertSame('https://board.example/jobs/36', $run->offers()->sole()->listing_url);
+    }
+
+    public function test_agent_failure_exposes_a_short_message_without_cli_output(): void
+    {
+        $run = $this->runFor(JobType::create(['name' => 'Development']), 3);
+        config(['search.executables.codex' => PHP_BINARY]);
+        Process::fake(fn () => Process::result(errorOutput: 'Private CLI output', exitCode: 1));
+
+        (new RunJobSearch($run->id))->handle(new JobSearch(new JobSearchAgent));
+
+        $this->assertSame('agent_failure', $run->refresh()->finish_reason);
+        $this->assertStringContainsString('Codex could not complete its task', $run->coverage[0]['notes'][0]);
+        $this->assertStringNotContainsString('Private CLI output', json_encode($run->coverage));
+    }
+
+    public function test_unexpected_database_failures_reach_the_queue_failure_handler(): void
+    {
+        $run = $this->runFor(JobType::create(['name' => 'Development']), 3);
+        $agent = Mockery::mock(JobSearchAgent::class);
+        $agent->shouldReceive('executable')->once()->andReturn('/agent');
+        $agent->shouldReceive('search')->once()->andThrow(new PDOException('Private database error'));
+        $job = new RunJobSearch($run->id);
+
+        try {
+            $job->handle(new JobSearch($agent));
+            $this->fail('The exception should reach the queue worker.');
+        } catch (PDOException $exception) {
+            $job->failed($exception);
+        }
+
+        $this->assertSame('worker_failure', $run->refresh()->finish_reason);
+        $this->assertStringNotContainsString('Private database error', json_encode($run->coverage));
+    }
+
+    public function test_dashboard_counts_offers_by_warsaw_day_and_keeps_finished_runs_when_a_type_is_deleted(): void
+    {
+        $this->travelTo(Date::parse('2026-07-01 22:30:00', 'UTC'));
+        $type = JobType::create(['name' => 'Development']);
+        $previous = $this->runFor($type, 3);
+        $previous->update(['status' => 'completed', 'finished_at' => now()->subHour()]);
+        $last = $this->runFor($type, 3);
+        $last->update(['status' => 'failed', 'finish_reason' => 'agent_failure', 'finished_at' => now()->subMinute()]);
+        $this->runFor($type, 3);
+        $type->delete();
+
+        foreach ([$previous, $last] as $index => $run) {
+            $run->offers()->create([
+                'job_type_id' => $type->id,
+                'title' => "Developer $index",
+                'employer' => 'Employer',
+                'listing_url' => "https://board.example/jobs/$index",
+                'url_hash' => hash('sha256', "url$index"),
+                'evidence' => [],
+                'admitted_at' => $index === 0 ? now()->subHour() : now()->subMinutes(5),
+            ]);
+        }
+
+        $this->actingAs(User::factory()->create())->withoutVite()->get(route('home'))
+            ->assertInertia(fn (Assert $page) => $page->has('jobTypes', 1)
+                ->where('timezone', 'Europe/Warsaw')
+                ->where('jobTypes.0.deleted_at', $type->deleted_at->toJSON())
+                ->where('jobTypes.0.allTime', 2)
+                ->where('jobTypes.0.today', 1)
+                ->where('jobTypes.0.activeRun', 'queued')
+                ->where('jobTypes.0.lastSearch.count', 1)
+                ->where('jobTypes.0.lastSearch.status', 'failed'));
+
+        config(['app.local_timezone' => 'UTC']);
+
+        $this->get(route('home'))->assertInertia(fn (Assert $page) => $page
+            ->where('timezone', 'UTC')
+            ->where('jobTypes.0.today', 2));
+
+        $this->post(route('job-types.search-runs.store', $type))->assertNotFound();
+    }
+
+    public function test_run_details_show_only_to_the_owner_and_include_the_saved_profile_coverage_and_offers(): void
+    {
+        $owner = User::factory()->create();
+        $type = JobType::create(['name' => 'Current name']);
+        $run = $this->runFor($type, 3);
+        $run->update([
+            'user_id' => $owner->id,
+            'profile' => ['name' => 'Name at search time', 'exclusions' => ['Office only']],
+            'status' => 'completed',
+            'finish_reason' => 'sources_exhausted',
+            'coverage' => [['name' => 'Board', 'status' => 'exhausted']],
+            'started_at' => now()->subMinute(),
+            'finished_at' => now(),
+        ]);
+        $run->offers()->create([
+            'job_type_id' => $type->id,
+            'title' => 'Developer',
+            'employer' => 'Employer',
+            'listing_url' => 'https://board.example/jobs/one',
+            'url_hash' => hash('sha256', 'url'),
+            'evidence' => ['fit' => 'Laravel duties fit.'],
+            'admitted_at' => now(),
+        ]);
+
+        $url = route('job-search-runs.show', $run, absolute: false);
+        $this->get($url)->assertRedirectToRoute('login');
+        $this->actingAs(User::factory()->create())->get($url)->assertForbidden();
+
+        $this->actingAs($owner)->withoutVite()->get(route('home'))
+            ->assertInertia(fn (Assert $page) => $page->where('jobTypes.0.lastSearch.url', $url));
+
+        $this->get($url)->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('job-search-runs/Show')
+                ->where('run.profile.name', 'Name at search time')
+                ->where('run.profile.exclusions', ['Office only'])
+                ->where('run.reason', 'sources_exhausted')
+                ->where('run.coverage.0.status', 'exhausted')
+                ->where('run.offerCount', 1)
+                ->where('offers.data.0.title', 'Developer')
+                ->where('offers.data.0.fit', 'Laravel duties fit.'));
+    }
+
+    private function runFor(JobType $type, int $cap): JobSearchRun
+    {
+        return $type->searchRuns()->create([
+            'agent' => CodingAgent::Codex,
+            'max_results' => $cap,
+            'profile' => ['name' => $type->name, 'allow_other_websites' => false],
+            'sources' => [['id' => 1, 'name' => 'Board', 'url' => 'https://board.example/jobs', 'search_url' => null]],
+        ]);
+    }
+}

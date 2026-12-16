@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 #[Fillable([
@@ -30,6 +31,29 @@ class JobType extends Model
     public function sources(): HasMany
     {
         return $this->hasMany(JobSource::class);
+    }
+
+    public function searchRuns(): HasMany
+    {
+        return $this->hasMany(JobSearchRun::class);
+    }
+
+    public function offers(): HasMany
+    {
+        return $this->hasMany(JobOffer::class);
+    }
+
+    public function activeRun(): HasOne
+    {
+        return $this->hasOne(JobSearchRun::class)->ofMany(['id' => 'max'], fn (Builder $query) => $query->active());
+    }
+
+    public function lastFinishedRun(): HasOne
+    {
+        return $this->hasOne(JobSearchRun::class)->ofMany(
+            ['finished_at' => 'max', 'id' => 'max'],
+            fn (Builder $query) => $query->whereNotNull('finished_at'),
+        );
     }
 
     #[Scope]

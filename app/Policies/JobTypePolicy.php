@@ -23,6 +23,11 @@ class JobTypePolicy
         return true;
     }
 
+    public function search(User $user, JobType $jobType): bool
+    {
+        return ! $jobType->trashed();
+    }
+
     public function delete(User $user, JobType $jobType): bool
     {
         return true;

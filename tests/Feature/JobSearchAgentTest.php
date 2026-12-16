@@ -1,0 +1,96 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\CodingAgent;
+use App\Models\JobSearchRun;
+use App\Services\JobSearch\JobSearchAgent;
+use Illuminate\Process\PendingProcess;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Process;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\TestCase;
+
+class JobSearchAgentTest extends TestCase
+{
+    #[DataProvider('agents')]
+    public function test_selected_agent_gets_the_configured_pages_and_search_instructions(CodingAgent $agent, string $command): void
+    {
+        config([
+            'search.executables.'.$agent->value => PHP_BINARY,
+            'search.browser_executable' => '/worker/playwright-mcp',
+        ]);
+        $run = new JobSearchRun([
+            'agent' => $agent,
+            'profile' => [
+                'name' => 'Backend development',
+                'criteria' => 'PHP and API development',
+                'location_rules' => 'Remote from Poland',
+                'exclusions' => ['Office only'],
+                'allow_other_websites' => false,
+            ],
+            'sources' => [[
+                'name' => 'Job board',
+                'url' => 'https://board.example/jobs',
+                'search_url' => 'https://board.example/jobs?category=php',
+            ]],
+        ]);
+        $report = [
+            'offers' => [['url' => 'https://board.example/jobs/2', 'title' => 'Developer']],
+            'sources' => [['source' => 0, 'status' => 'exhausted']],
+        ];
+        $output = json_encode($report);
+
+        Process::fake(function (PendingProcess $process) use ($agent, $output, $run) {
+            $prompt = $process->input ?? $process->command[array_key_last($process->command)];
+            $instructions = json_decode(str($prompt)->afterLast("\n\n")->value(), true);
+            $this->assertStringContainsString("Follow the source's pagination", $prompt);
+            $this->assertStringContainsString('Stay on the configured sites', $prompt);
+            $this->assertSame('https://board.example/jobs?category=php', $instructions['sources'][0]['starting_url']);
+            $this->assertStringContainsString('job type named in job_type.name', $prompt);
+            $this->assertSame($run->profile, $instructions['job_type']);
+            $this->assertSame(3, $instructions['max_offers']);
+            $this->assertSame(['https://board.example/jobs/1'], $instructions['previously_saved_urls']);
+
+            if ($agent === CodingAgent::Codex) {
+                $this->assertSame([PHP_BINARY, 'exec', '--dangerously-bypass-approvals-and-sandbox'], array_slice($process->command, 0, 3));
+                $this->assertNotContains('--ask-for-approval', $process->command);
+                $this->assertNotContains('--sandbox', $process->command);
+                $this->assertContains('web_search="disabled"', $process->command);
+                $this->assertStringContainsString('command="/worker/playwright-mcp"', implode(' ', $process->command));
+                $this->assertStringContainsString('browser_click', implode(' ', $process->command));
+                File::put($process->path.'/result.json', $output);
+
+                return '';
+            }
+
+            if ($agent === CodingAgent::Hermes) {
+                $this->assertContains('browser', $process->command);
+
+                return $output;
+            }
+
+            $this->assertSame([PHP_BINARY, 'run', '--auto'], array_slice($process->command, 0, 3));
+            $config = json_decode($process->environment['OPENCODE_CONFIG_CONTENT'], true);
+            $this->assertSame(['*' => 'deny', 'webfetch' => 'allow'], $config['permission']);
+
+            return json_encode(['type' => 'text', 'part' => ['text' => $output]]);
+        });
+
+        $result = (new JobSearchAgent)->search($run, ['https://board.example/jobs/1'], 3, microtime(true) + 60);
+
+        $this->assertSame($report, $result);
+        Process::assertRan(fn (PendingProcess $process) => $process->command[0] === PHP_BINARY
+            && in_array($command, $process->command, true)
+            && ! in_array('--profile', $process->command, true));
+    }
+
+    public static function agents(): array
+    {
+        return [
+            'Codex' => [CodingAgent::Codex, 'exec'],
+            'Hermes' => [CodingAgent::Hermes, '--ignore-rules'],
+            'OpenCode' => [CodingAgent::OpenCode, 'run'],
+        ];
+    }
+}

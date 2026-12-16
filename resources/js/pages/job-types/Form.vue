@@ -130,7 +130,7 @@ function submit() {
                                 <input v-model="form.allow_other_websites" type="checkbox" aria-describedby="broader-search-hint">
                                 Allow search on other websites
                             </label>
-                            <p id="broader-search-hint" class="field-hint">Search beyond the global and additional sources listed here.</p>
+                            <p id="broader-search-hint" class="field-hint">Follow listing and application links to other public websites when they appear on a configured source.</p>
                             <p v-if="form.errors.allow_other_websites" class="field-error">{{ form.errors.allow_other_websites }}</p>
 
                             <h2>Inherited global sources</h2>
