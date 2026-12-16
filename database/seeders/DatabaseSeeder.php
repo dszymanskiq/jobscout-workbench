@@ -26,7 +26,7 @@ class DatabaseSeeder extends Seeder
         }
 
         Cache::lock('seed-test-user', 30)->block(5, function (): void {
-            if (User::query()->exists()) {
+            if (User::exists()) {
                 return;
             }
 
@@ -53,7 +53,7 @@ class DatabaseSeeder extends Seeder
 
             $credentials['password'] = Hash::make($password);
 
-            User::query()->create($credentials);
+            User::create($credentials);
         });
     }
 }

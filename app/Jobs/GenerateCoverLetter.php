@@ -28,13 +28,13 @@ class GenerateCoverLetter implements ShouldQueue
 
     public function handle(CodingAgentRunner $runner): void
     {
-        $claimed = CoverLetter::query()->whereKey($this->letterId)->where('status', 'queued')
+        $claimed = CoverLetter::whereKey($this->letterId)->where('status', 'queued')
             ->update(['status' => 'running']);
         if (! $claimed) {
             return;
         }
 
-        $letter = CoverLetter::query()->findOrFail($this->letterId);
+        $letter = CoverLetter::findOrFail($this->letterId);
         $offer = $letter->jobOffer;
         $deadline = microtime(true) + 100;
 
@@ -52,7 +52,7 @@ class GenerateCoverLetter implements ShouldQueue
                 throw new CodingAgentException('The language of the original job posting could not be verified.');
             }
 
-            $owner = User::query()->findOrFail($offer->jobSearchRun->user_id);
+            $owner = User::findOrFail($offer->jobSearchRun->user_id);
             $limit = $offer->coverLetterMaxLength();
             $result = $runner->run(
                 $letter->agent,
@@ -76,7 +76,7 @@ class GenerateCoverLetter implements ShouldQueue
 
     private function finish(CoverLetter $letter, array $attributes): void
     {
-        CoverLetter::query()->whereKey($letter->id)->where('status', 'running')
+        CoverLetter::whereKey($letter->id)->where('status', 'running')
             ->update($letter->fill($attributes)->getDirty());
     }
 
@@ -124,7 +124,7 @@ PROMPT;
 
     public function failed(): void
     {
-        CoverLetter::query()->whereKey($this->letterId)->active()->update([
+        CoverLetter::whereKey($this->letterId)->active()->update([
             'status' => 'failed',
             'error' => 'The worker could not finish this draft. Try generating it again.',
         ]);

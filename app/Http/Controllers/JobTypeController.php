@@ -61,7 +61,7 @@ class JobTypeController extends Controller
         $direction = $request->validated('direction');
 
         DB::transaction(function () use ($jobType, $direction): void {
-            $types = JobType::query()->inDisplayOrder()->lockForUpdate()->get();
+            $types = JobType::inDisplayOrder()->lockForUpdate()->get();
             $index = $types->search(fn (JobType $type): bool => $type->is($jobType));
 
             if ($index === false) {
@@ -109,7 +109,7 @@ class JobTypeController extends Controller
 
         DB::transaction(function () use ($jobType, $attributes, $sources): void {
             if ($jobType->exists) {
-                $jobType = JobType::query()->lockForUpdate()->findOrFail($jobType->id);
+                $jobType = JobType::lockForUpdate()->findOrFail($jobType->id);
             }
 
             $jobType->fill($attributes)->save();
@@ -133,7 +133,7 @@ class JobTypeController extends Controller
 
     private function form(?JobType $jobType): Response
     {
-        $globalSources = JobSource::query()->global()->where('enabled', true)
+        $globalSources = JobSource::global()->where('enabled', true)
             ->orderBy('name')->get(['id', 'name', 'url']);
 
         return Inertia::render('job-types/Form', [

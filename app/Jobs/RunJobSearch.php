@@ -24,8 +24,8 @@ class RunJobSearch implements ShouldQueue
 
     public function handle(JobSearch $search): void
     {
-        $run = JobSearchRun::query()->findOrFail($this->runId);
-        $claimed = JobSearchRun::query()->whereKey($run->id)->where('status', 'queued')
+        $run = JobSearchRun::findOrFail($this->runId);
+        $claimed = JobSearchRun::whereKey($run->id)->where('status', 'queued')
             ->update(['status' => 'running', 'started_at' => now()]);
 
         if ($claimed) {
@@ -35,7 +35,7 @@ class RunJobSearch implements ShouldQueue
 
     public function failed(?\Throwable $exception): void
     {
-        JobSearchRun::query()->whereKey($this->runId)->active()->update([
+        JobSearchRun::whereKey($this->runId)->active()->update([
             'status' => 'failed',
             'finish_reason' => 'worker_failure',
             'finished_at' => now(),

@@ -34,7 +34,7 @@ class JobSearchRunController extends Controller
     public function store(Request $request, JobType $jobType, QueueWorkerStatus $worker): RedirectResponse
     {
         DB::transaction(function () use ($request, $jobType, $worker): void {
-            $type = JobType::query()->lockForUpdate()->findOrFail($jobType->id);
+            $type = JobType::lockForUpdate()->findOrFail($jobType->id);
 
             if ($type->searchRuns()->active()->exists()) {
                 return;
@@ -48,8 +48,7 @@ class JobSearchRunController extends Controller
                 ]);
             }
 
-            $sources = JobSource::query()
-                ->where('enabled', true)
+            $sources = JobSource::where('enabled', true)
                 ->where(fn ($query) => $query->global()->orWhere('job_type_id', $type->id))
                 ->orderByRaw('job_type_id IS NULL')
                 ->orderBy('id')

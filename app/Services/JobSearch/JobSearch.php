@@ -43,7 +43,7 @@ class JobSearch
             return;
         }
 
-        $knownUrls = JobOffer::query()->where('job_type_id', $run->job_type_id)
+        $knownUrls = JobOffer::where('job_type_id', $run->job_type_id)
             ->latest('id')->limit(30)->pluck('listing_url')->all();
 
         try {
@@ -249,7 +249,7 @@ class JobSearch
     {
         try {
             return DB::transaction(function () use ($run, $offer): bool {
-                $locked = JobSearchRun::query()->lockForUpdate()->findOrFail($run->id);
+                $locked = JobSearchRun::lockForUpdate()->findOrFail($run->id);
 
                 if ($locked->status !== 'running' || $locked->offers()->count() >= $locked->max_results) {
                     return false;

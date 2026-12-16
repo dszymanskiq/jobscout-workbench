@@ -36,7 +36,7 @@ class JobOfferCoverLetterController extends Controller
         }
 
         DB::transaction(function () use ($agent, $jobOffer, $request): void {
-            $offer = JobOffer::query()->lockForUpdate()->findOrFail($jobOffer->id);
+            $offer = JobOffer::lockForUpdate()->findOrFail($jobOffer->id);
             $offer->coverLetters()->expireInterrupted();
             $saved = $offer->savedCoverLetter()->first();
             if ($offer->coverLetters()->active()->exists() || ($saved && $saved->id !== $request->integer('revision_id'))) {
@@ -57,7 +57,7 @@ class JobOfferCoverLetterController extends Controller
     public function update(UpdateCoverLetterRequest $request, JobOffer $jobOffer): RedirectResponse
     {
         DB::transaction(function () use ($request, $jobOffer): void {
-            $offer = JobOffer::query()->lockForUpdate()->findOrFail($jobOffer->id);
+            $offer = JobOffer::lockForUpdate()->findOrFail($jobOffer->id);
             $offer->coverLetters()->expireInterrupted();
             $letter = $offer->savedCoverLetter()->firstOrFail();
 
