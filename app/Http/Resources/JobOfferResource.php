@@ -28,6 +28,7 @@ class JobOfferResource extends JsonResource
             'admittedAt' => $this->admitted_at->toIso8601String(),
             'application' => $this->evidence['application'] ?? null,
             'sentAt' => $this->whenLoaded('latestApplicationEvent', fn ($event) => $event->sent ? $event->created_at->toIso8601String() : null),
+            'hasCoverLetter' => $this->whenHas('has_cover_letter'),
         ];
     }
 }

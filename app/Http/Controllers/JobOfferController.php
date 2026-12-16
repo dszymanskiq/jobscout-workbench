@@ -9,6 +9,8 @@ use App\Models\JobOffer;
 use App\Models\JobType;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -20,6 +22,7 @@ class JobOfferController extends Controller
         $filters = $request->validated();
 
         $offers = JobOffer::forUser($user)->with(['jobType', 'latestApplicationEvent'])
+            ->withExists(['coverLetters as has_cover_letter' => fn (Builder $query) => $query->where('status', 'ready')])
             ->when(isset($filters['q']), function (Builder $query) use ($filters): void {
                 $term = '%'.$filters['q'].'%';
                 $query->where(fn (Builder $text) => $text->whereLike('title', $term)->orWhereLike('employer', $term));
@@ -41,6 +44,7 @@ class JobOfferController extends Controller
 
         return Inertia::render('offers/Index', [
             'offers' => JobOfferResource::collection($page),
+            'hasCoverLetterTemplate' => Storage::disk('local')->fileExists($user->coverLetterTemplatePath()),
             'filters' => [
                 'q' => $filters['q'] ?? '',
                 'job_type' => isset($filters['job_type']) ? (string) $filters['job_type'] : '',
@@ -52,12 +56,16 @@ class JobOfferController extends Controller
         ]);
     }
 
-    public function show(JobOffer $jobOffer): Response
+    public function show(Request $request, JobOffer $jobOffer): Response
     {
         $jobOffer->load(['jobType', 'latestApplicationEvent']);
 
+        Inertia::encryptHistory();
+
         return Inertia::render('offers/Show', [
             'offer' => JobOfferResource::make($jobOffer)->resolve(),
+            'coverLetter' => fn () => $this->coverLetter($jobOffer),
+            'hasCoverLetterTemplate' => Storage::disk('local')->fileExists($request->user()->coverLetterTemplatePath()),
             'applicationHistory' => $jobOffer->applicationEvents()->latest('id')->get()->map(
                 fn (JobApplicationEvent $event) => [
                     'id' => $event->id,
@@ -66,5 +74,23 @@ class JobOfferController extends Controller
                 ],
             ),
         ]);
+    }
+
+    private function coverLetter(JobOffer $offer): array
+    {
+        $latest = $offer->coverLetters()->latest('id')->first();
+        $saved = $latest?->status === 'ready' ? $latest : $offer->savedCoverLetter()->first();
+
+        return [
+            'saved' => $saved ? ['id' => $saved->id, 'body' => $saved->body, 'language' => $saved->language] : null,
+            'status' => $latest?->status,
+            'error' => $latest?->error,
+            'postingLanguage' => $offer->evidence['posting_language'] ?? null,
+            'requiredLanguage' => $offer->evidence['cover_letter_language'] ?? null,
+            'lastLanguage' => $latest?->language,
+            'maxLength' => $offer->coverLetterMaxLength(),
+            'employerLimit' => $offer->evidence['cover_letter_max_length'] ?? null,
+            'unaided' => $offer->evidence['cover_letter_unaided'] ?? false,
+        ];
     }
 }

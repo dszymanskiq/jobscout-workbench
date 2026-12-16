@@ -1,0 +1,109 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Requests\GenerateCoverLetterRequest;
+use App\Http\Requests\UpdateCoverLetterRequest;
+use App\Jobs\GenerateCoverLetter;
+use App\Models\JobOffer;
+use App\Services\CoverLetterTemplate;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use RuntimeException;
+
+class JobOfferCoverLetterController extends Controller
+{
+    public function generate(GenerateCoverLetterRequest $request, JobOffer $jobOffer): RedirectResponse
+    {
+        $language = $jobOffer->evidence['cover_letter_language']
+            ?? $request->validated('language')
+            ?? $jobOffer->evidence['posting_language']
+            ?? null;
+        $agent = $request->user()->searchSettings()->first()?->agent;
+
+        $errors = match (true) {
+            ($jobOffer->evidence['cover_letter_unaided'] ?? false) => ['coverLetter' => 'The employer asks applicants to write their own letter without assistance.'],
+            $language === null => ['language' => 'Choose the language for this cover letter.'],
+            $agent === null => ['coverLetter' => 'Choose a coding agent in Settings to generate a letter.'],
+            default => [],
+        };
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        DB::transaction(function () use ($agent, $jobOffer, $language, $request): void {
+            $offer = JobOffer::query()->lockForUpdate()->findOrFail($jobOffer->id);
+            $saved = $offer->savedCoverLetter()->first();
+            if ($offer->coverLetters()->active()->exists() || ($saved && $saved->id !== $request->integer('revision_id'))) {
+                return;
+            }
+
+            $letter = $offer->coverLetters()->create(['agent' => $agent, 'language' => $language, 'status' => 'queued']);
+            GenerateCoverLetter::dispatch($letter->id);
+        }, attempts: 3);
+
+        return to_route('job-offers.show', $jobOffer);
+    }
+
+    public function update(UpdateCoverLetterRequest $request, JobOffer $jobOffer): RedirectResponse
+    {
+        DB::transaction(function () use ($request, $jobOffer): void {
+            $offer = JobOffer::query()->lockForUpdate()->findOrFail($jobOffer->id);
+            $letter = $offer->savedCoverLetter()->firstOrFail();
+
+            if ($offer->coverLetters()->active()->exists() || $letter->id !== $request->integer('revision_id')) {
+                throw ValidationException::withMessages(['body' => 'A newer draft is being prepared or has been saved. Refresh the offer before editing.']);
+            }
+
+            $body = $request->validated('body');
+            if ($letter->body !== $body) {
+                $offer->coverLetters()->create(['body' => $body, 'language' => $letter->language, 'status' => 'ready']);
+            }
+        }, attempts: 3);
+
+        return to_route('job-offers.show', $jobOffer);
+    }
+
+    public function text(JobOffer $jobOffer): Response
+    {
+        return response($jobOffer->savedCoverLetter()->firstOrFail()->body, 200, [
+            'Content-Type' => 'text/plain; charset=UTF-8',
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
+    public function download(Request $request, JobOffer $jobOffer, CoverLetterTemplate $template): Response|RedirectResponse
+    {
+        $letter = $jobOffer->savedCoverLetter()->firstOrFail();
+        $disk = Storage::disk('local');
+        $path = $request->user()->coverLetterTemplatePath();
+
+        try {
+            if (! $disk->fileExists($path)) {
+                throw new RuntimeException('Upload a DOCX template in Settings to download a PDF.');
+            }
+
+            $pdf = $template->pdf($disk->path($path), $letter->body);
+        } catch (RuntimeException $exception) {
+            Inertia::flash('cover_letter_error', $exception->getMessage());
+
+            return back(fallback: route('job-offers.show', $jobOffer));
+        }
+
+        $filename = Str::limit(Str::slug("{$jobOffer->employer} {$jobOffer->title}"), 120, '');
+        $filename = $filename === '' ? 'cover-letter.pdf' : "cover-letter-{$filename}.pdf";
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+}

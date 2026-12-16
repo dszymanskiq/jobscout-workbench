@@ -4,6 +4,7 @@ namespace App\Services\JobSearch;
 
 use App\Models\JobOffer;
 use App\Models\JobSearchRun;
+use App\Services\CodingAgentException;
 use GuzzleHttp\Psr7\Uri;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -47,7 +48,7 @@ class JobSearch
 
         try {
             $report = $this->agent->search($run, $knownUrls, $remaining, $deadline);
-        } catch (JobSearchAgentException $exception) {
+        } catch (CodingAgentException $exception) {
             $timedOut = microtime(true) >= $deadline;
             if ($coverage !== []) {
                 $coverage[0]['status'] = 'partial';
@@ -108,6 +109,7 @@ class JobSearch
         }
 
         $application = is_array($candidate['application'] ?? null) ? $candidate['application'] : [];
+        $letterLimit = filter_var($candidate['cover_letter_max_length'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 
         return [
             'title' => $title,
@@ -119,6 +121,10 @@ class JobSearch
             'follow_up' => $this->text($candidate['follow_up'] ?? null, 1000),
             'published' => $this->text($candidate['published'] ?? null, 100),
             'deadline' => $this->text($candidate['deadline'] ?? null, 100),
+            'posting_language' => $this->text($candidate['posting_language'] ?? null, 80),
+            'cover_letter_language' => $this->text($candidate['cover_letter_language'] ?? null, 80),
+            'cover_letter_max_length' => $letterLimit === false ? null : $letterLimit,
+            'cover_letter_unaided' => ($candidate['cover_letter_unaided'] ?? null) === true,
             'location' => $this->details((array) ($candidate['location'] ?? [])),
             'employment_type' => $this->details($candidate['employment_type'] ?? null),
             'salary' => $this->details($candidate['salary'] ?? null),

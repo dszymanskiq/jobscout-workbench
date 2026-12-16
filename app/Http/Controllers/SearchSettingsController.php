@@ -5,17 +5,17 @@ namespace App\Http\Controllers;
 use App\Enums\CodingAgent;
 use App\Http\Requests\SaveSearchSettingsRequest;
 use App\Http\Resources\SearchSettingsResource;
+use App\Services\CodingAgentRunner;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
-use Symfony\Component\Process\ExecutableFinder;
 
 class SearchSettingsController extends Controller
 {
-    public function edit(Request $request, ExecutableFinder $finder): Response
+    public function edit(Request $request, CodingAgentRunner $runner): Response
     {
         $user = $request->user();
         $settings = $user->searchSettings()->firstOrNew();
@@ -26,7 +26,7 @@ class SearchSettingsController extends Controller
 
         return Inertia::render('settings/Edit', [
             'settings' => SearchSettingsResource::make($settings)->resolve(),
-            'agents' => $this->agentOptions($finder),
+            'agents' => $this->agentOptions($runner),
             'coverLetterInstructions' => $user->cover_letter_instructions,
             'hasTemplate' => Storage::disk('local')->fileExists($user->coverLetterTemplatePath()),
         ]);
@@ -46,16 +46,12 @@ class SearchSettingsController extends Controller
         return to_route('settings.edit');
     }
 
-    private function agentOptions(ExecutableFinder $finder): array
+    private function agentOptions(CodingAgentRunner $runner): array
     {
-        return array_map(function (CodingAgent $agent) use ($finder): array {
-            $executable = config('search.executables.'.$agent->value) ?: $finder->find($agent->value);
-
-            return [
-                'value' => $agent->value,
-                'label' => $agent->name,
-                'installed' => $executable !== null && is_file($executable) && is_executable($executable),
-            ];
-        }, CodingAgent::cases());
+        return array_map(fn (CodingAgent $agent) => [
+            'value' => $agent->value,
+            'label' => $agent->name,
+            'installed' => $runner->executable($agent) !== null,
+        ], CodingAgent::cases());
     }
 }

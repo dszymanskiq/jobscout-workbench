@@ -97,6 +97,14 @@ table {
     border-collapse: collapse;
 }
 
+table.with-letters {
+    min-width: 67rem;
+}
+
+.offer-error {
+    color: #9c2525;
+}
+
 th,
 td {
     padding: 0.85rem 0.75rem;

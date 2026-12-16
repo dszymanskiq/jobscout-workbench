@@ -3,11 +3,14 @@ import { Head, Link } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import PanelLayout from '../../components/PanelLayout.vue';
 import ApplicationAction from './ApplicationAction.vue';
-import { applicationStatuses, employmentLabel, locationLabel, salaryLabels, webLink, type Offer } from './offer';
+import CoverLetterPanel from './CoverLetterPanel.vue';
+import { applicationStatuses, employmentLabel, locationLabel, salaryLabels, webLink, type CoverLetter, type Offer } from './offer';
 
 const props = defineProps<{
     timezone: string;
     offer: Offer;
+    coverLetter: CoverLetter;
+    hasCoverLetterTemplate: boolean;
     applicationHistory: { id: number; sent: boolean; recordedAt: string }[];
 }>();
 
@@ -48,6 +51,7 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                 <div><dt>Deadline</dt><dd>{{ offer.deadline || '—' }}</dd></div>
                 <div><dt>Found</dt><dd><time :datetime="offer.admittedAt">{{ dateFormat.format(new Date(offer.admittedAt)) }}</time></dd></div>
                 <div><dt>Job source</dt><dd>{{ offer.source ?? '—' }}</dd></div>
+                <div v-if="coverLetter.postingLanguage"><dt>Posting language</dt><dd>{{ coverLetter.postingLanguage }}</dd></div>
                 <div><dt>Application route</dt><dd>{{ applicationStatuses[offer.application?.status ?? ''] ?? 'Unverified' }}</dd></div>
                 <div><dt>Search run</dt><dd><Link :href="`/search-runs/${offer.searchRunId}`">View search details</Link></dd></div>
             </dl>
@@ -56,6 +60,10 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                 <div v-if="offer.fit"><h2>Why it fits</h2><p>{{ offer.fit }}</p></div>
                 <div v-if="offer.followUp"><h2>What to confirm</h2><p>{{ offer.followUp }}</p></div>
                 <div v-if="offer.description"><h2>Listing summary</h2><p>{{ offer.description }}</p></div>
+            </section>
+
+            <section class="offer-card" aria-labelledby="cover-letter-heading">
+                <CoverLetterPanel :offer-id="offer.id" :letter="coverLetter" :has-template="hasCoverLetterTemplate" />
             </section>
 
             <section class="offer-card" aria-labelledby="application-heading">

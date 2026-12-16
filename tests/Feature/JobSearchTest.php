@@ -60,6 +60,10 @@ class JobSearchTest extends TestCase
             'description' => '<p>Build Laravel&nbsp;applications.</p><p>Maintain APIs &amp; integrations.<br>Review code.</p>',
             'fit' => '<b>Laravel duties fit.</b>',
             'follow_up' => '<b>Confirm office frequency.</b>',
+            'posting_language' => '<b>Polish</b>',
+            'cover_letter_language' => 'English',
+            'cover_letter_max_length' => 1500,
+            'cover_letter_unaided' => true,
             'salary' => ['currency' => '<b>PLN</b>', 'value' => ['minValue' => 100, 'unitText' => '<i>HOUR</i>']],
             'application' => ['status' => 'unverified', 'url' => 'ftp://board.example/apply'],
         ];
@@ -89,6 +93,10 @@ class JobSearchTest extends TestCase
         $this->assertSame('Build Laravel applications. Maintain APIs & integrations. Review code.', $offer->evidence['description']);
         $this->assertSame('Laravel duties fit.', $offer->evidence['fit']);
         $this->assertSame('Confirm office frequency.', $offer->evidence['follow_up']);
+        $this->assertSame('Polish', $offer->evidence['posting_language']);
+        $this->assertSame('English', $offer->evidence['cover_letter_language']);
+        $this->assertSame(1500, $offer->evidence['cover_letter_max_length']);
+        $this->assertTrue($offer->evidence['cover_letter_unaided']);
         $this->assertSame('PLN', $offer->evidence['salary']['currency']);
         $this->assertSame(100, $offer->evidence['salary']['value']['minValue']);
         $this->assertSame('HOUR', $offer->evidence['salary']['value']['unitText']);
@@ -139,7 +147,7 @@ class JobSearchTest extends TestCase
         config(['search.executables.codex' => PHP_BINARY]);
         Process::fake(fn () => Process::result(errorOutput: 'Private CLI output', exitCode: 1));
 
-        (new RunJobSearch($run->id))->handle(new JobSearch(new JobSearchAgent));
+        (new RunJobSearch($run->id))->handle(new JobSearch(app(JobSearchAgent::class)));
 
         $this->assertSame('agent_failure', $run->refresh()->finish_reason);
         $this->assertStringContainsString('Codex could not complete its task', $run->coverage[0]['notes'][0]);

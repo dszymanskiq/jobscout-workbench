@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\CodingAgent;
 use App\Models\JobSearchRun;
+use App\Services\CodingAgentRunner;
 use App\Services\JobSearch\JobSearchAgent;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\File;
@@ -77,7 +78,7 @@ class JobSearchAgentTest extends TestCase
             return json_encode(['type' => 'text', 'part' => ['text' => $output]]);
         });
 
-        $result = (new JobSearchAgent)->search($run, ['https://board.example/jobs/1'], 3, microtime(true) + 60);
+        $result = (app(JobSearchAgent::class))->search($run, ['https://board.example/jobs/1'], 3, microtime(true) + 60);
 
         $this->assertSame($report, $result);
         Process::assertRan(fn (PendingProcess $process) => $process->command[0] === PHP_BINARY
@@ -92,5 +93,39 @@ class JobSearchAgentTest extends TestCase
             'Hermes' => [CodingAgent::Hermes, '--ignore-rules'],
             'OpenCode' => [CodingAgent::OpenCode, 'run'],
         ];
+    }
+
+    #[DataProvider('agents')]
+    public function test_a_writing_task_uses_the_selected_agent_without_browsing(CodingAgent $agent, string $command): void
+    {
+        config(['search.executables.'.$agent->value => PHP_BINARY]);
+        $draft = ['body' => "Dear hiring team,\n\nKind regards"];
+        $output = json_encode($draft);
+
+        Process::fake(function (PendingProcess $process) use ($agent, $output, $command) {
+            $this->assertContains($command, $process->command);
+
+            if ($agent === CodingAgent::Codex) {
+                $this->assertContains('web_search="disabled"', $process->command);
+                $this->assertContains('mcp_servers={}', $process->command);
+                File::put($process->path.'/result.json', $output);
+
+                return '';
+            }
+
+            if ($agent === CodingAgent::Hermes) {
+                $this->assertContains('todo', $process->command);
+                $this->assertNotContains('browser', $process->command);
+
+                return $output;
+            }
+
+            $config = json_decode($process->environment['OPENCODE_CONFIG_CONTENT'], true);
+            $this->assertSame(['*' => 'deny'], $config['permission']);
+
+            return json_encode(['type' => 'text', 'part' => ['text' => $output]]);
+        });
+
+        $this->assertSame($draft, app(CodingAgentRunner::class)->run($agent, 'Write a letter.', microtime(true) + 60, browse: false));
     }
 }

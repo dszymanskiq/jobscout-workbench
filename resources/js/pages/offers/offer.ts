@@ -9,6 +9,7 @@ export type Offer = {
     jobType?: { id: number; name: string };
     searchRunId: number;
     sentAt?: string | null;
+    hasCoverLetter?: boolean;
     title: string;
     employer: string;
     source: string | null;
@@ -23,6 +24,18 @@ export type Offer = {
     employmentType: string | string[] | null;
     salary: Salary | Salary[] | null;
     application: { status: string; url: string | null } | null;
+};
+
+export type CoverLetter = {
+    saved: { id: number; body: string; language: string } | null;
+    status: 'queued' | 'running' | 'ready' | 'failed' | null;
+    error: string | null;
+    postingLanguage: string | null;
+    requiredLanguage: string | null;
+    lastLanguage: string | null;
+    maxLength: number;
+    employerLimit: number | null;
+    unaided: boolean;
 };
 
 export const applicationStatuses: Record<string, string> = {

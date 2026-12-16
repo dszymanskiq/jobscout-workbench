@@ -1,0 +1,71 @@
+.letter-panel {
+    display: grid;
+    gap: 0.8rem;
+}
+
+.letter-panel h2,
+.letter-panel p {
+    margin: 0;
+}
+
+.letter-form,
+.letter-edit-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 0.65rem;
+}
+
+.letter-form p {
+    align-self: center;
+}
+
+.letter-form label,
+.letter-edit {
+    display: grid;
+    gap: 0.35rem;
+}
+
+.letter-panel label {
+    font-size: 0.875rem;
+    font-weight: 650;
+}
+
+.letter-panel input,
+.letter-panel textarea {
+    width: 100%;
+    padding: 0.55rem 0.7rem;
+    border: 1px solid #8a9b8e;
+    border-radius: 0.4rem;
+    box-sizing: border-box;
+    background: #fff;
+    color: inherit;
+    font: inherit;
+    font-weight: 400;
+}
+
+.letter-panel input {
+    min-height: 2.75rem;
+}
+
+.letter-panel textarea {
+    line-height: 1.5;
+    resize: vertical;
+}
+
+.letter-hint,
+.letter-error {
+    font-size: 0.875rem;
+}
+
+.letter-hint {
+    color: #45554a;
+}
+
+.letter-hint a {
+    color: #234b36;
+}
+
+.letter-error {
+    color: #9c2525;
+}

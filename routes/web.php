@@ -5,6 +5,7 @@ use App\Http\Controllers\CoverLetterTemplateController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\JobApplicationController;
 use App\Http\Controllers\JobOfferController;
+use App\Http\Controllers\JobOfferCoverLetterController;
 use App\Http\Controllers\JobSearchRunController;
 use App\Http\Controllers\JobSourceController;
 use App\Http\Controllers\JobTypeController;
@@ -29,9 +30,18 @@ Route::middleware('auth')->group(function (): void {
 
     Route::get('/offers', [JobOfferController::class, 'index'])->name('job-offers.index');
     Route::get('/offers/{jobOffer}', [JobOfferController::class, 'show'])
+        ->middleware(SetCacheHeaders::using(['private', 'no_store']))
         ->can('view', 'jobOffer')->name('job-offers.show');
     Route::patch('/offers/{jobOffer}/application', [JobApplicationController::class, 'update'])
         ->can('update', 'jobOffer')->name('job-offers.application.update');
+    Route::post('/offers/{jobOffer}/cover-letter/generate', [JobOfferCoverLetterController::class, 'generate'])
+        ->can('update', 'jobOffer')->name('job-offers.cover-letter.generate');
+    Route::put('/offers/{jobOffer}/cover-letter', [JobOfferCoverLetterController::class, 'update'])
+        ->can('update', 'jobOffer')->name('job-offers.cover-letter.update');
+    Route::get('/offers/{jobOffer}/cover-letter/text', [JobOfferCoverLetterController::class, 'text'])
+        ->can('view', 'jobOffer')->name('job-offers.cover-letter.text');
+    Route::get('/offers/{jobOffer}/cover-letter/pdf', [JobOfferCoverLetterController::class, 'download'])
+        ->can('view', 'jobOffer')->name('job-offers.cover-letter.pdf');
 
     Route::get('/settings', [SearchSettingsController::class, 'edit'])
         ->middleware(SetCacheHeaders::using(['private', 'no_store']))->name('settings.edit');

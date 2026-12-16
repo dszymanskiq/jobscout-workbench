@@ -39,6 +39,21 @@ class JobOffer extends Model
         return $this->applicationEvents()->one()->latestOfMany();
     }
 
+    public function coverLetters(): HasMany
+    {
+        return $this->hasMany(CoverLetter::class);
+    }
+
+    public function savedCoverLetter(): HasOne
+    {
+        return $this->coverLetters()->one()->ofMany(['id' => 'max'], fn (Builder $query) => $query->where('status', 'ready'));
+    }
+
+    public function coverLetterMaxLength(): int
+    {
+        return min($this->evidence['cover_letter_max_length'] ?? CoverLetter::MAX_LENGTH, CoverLetter::MAX_LENGTH);
+    }
+
     #[Scope]
     protected function forUser(Builder $query, User $user): void
     {
