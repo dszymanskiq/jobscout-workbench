@@ -13,7 +13,7 @@ return new class extends Migration
             $table->foreignId('job_offer_id')->constrained()->cascadeOnDelete();
             $table->string('status');
             $table->string('agent')->nullable();
-            $table->string('language', 80);
+            $table->string('language', 80)->nullable();
             $table->text('body')->nullable();
             $table->string('error')->nullable();
             $table->timestamps();

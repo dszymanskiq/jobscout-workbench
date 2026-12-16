@@ -8,7 +8,6 @@
     margin: 0;
 }
 
-.letter-form,
 .letter-edit-actions {
     display: flex;
     flex-wrap: wrap;
@@ -16,11 +15,6 @@
     gap: 0.65rem;
 }
 
-.letter-form p {
-    align-self: center;
-}
-
-.letter-form label,
 .letter-edit {
     display: grid;
     gap: 0.35rem;
@@ -31,7 +25,6 @@
     font-weight: 650;
 }
 
-.letter-panel input,
 .letter-panel textarea {
     width: 100%;
     padding: 0.55rem 0.7rem;
@@ -42,13 +35,6 @@
     color: inherit;
     font: inherit;
     font-weight: 400;
-}
-
-.letter-panel input {
-    min-height: 2.75rem;
-}
-
-.letter-panel textarea {
     line-height: 1.5;
     resize: vertical;
 }

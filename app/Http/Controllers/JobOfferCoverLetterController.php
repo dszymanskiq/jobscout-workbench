@@ -21,15 +21,10 @@ class JobOfferCoverLetterController extends Controller
 {
     public function generate(GenerateCoverLetterRequest $request, JobOffer $jobOffer): RedirectResponse
     {
-        $language = $jobOffer->evidence['cover_letter_language']
-            ?? $request->validated('language')
-            ?? $jobOffer->evidence['posting_language']
-            ?? null;
         $agent = $request->user()->searchSettings()->first()?->agent;
 
         $errors = match (true) {
             ($jobOffer->evidence['cover_letter_unaided'] ?? false) => ['coverLetter' => 'The employer asks applicants to write their own letter without assistance.'],
-            $language === null => ['language' => 'Choose the language for this cover letter.'],
             $agent === null => ['coverLetter' => 'Choose a coding agent in Settings to generate a letter.'],
             default => [],
         };
@@ -38,18 +33,22 @@ class JobOfferCoverLetterController extends Controller
             throw ValidationException::withMessages($errors);
         }
 
-        DB::transaction(function () use ($agent, $jobOffer, $language, $request): void {
+        DB::transaction(function () use ($agent, $jobOffer, $request): void {
             $offer = JobOffer::query()->lockForUpdate()->findOrFail($jobOffer->id);
             $saved = $offer->savedCoverLetter()->first();
             if ($offer->coverLetters()->active()->exists() || ($saved && $saved->id !== $request->integer('revision_id'))) {
                 return;
             }
 
-            $letter = $offer->coverLetters()->create(['agent' => $agent, 'language' => $language, 'status' => 'queued']);
+            $letter = $offer->coverLetters()->create([
+                'agent' => $agent,
+                'language' => $offer->evidence['posting_language'] ?? null,
+                'status' => 'queued',
+            ]);
             GenerateCoverLetter::dispatch($letter->id);
         }, attempts: 3);
 
-        return to_route('job-offers.show', $jobOffer);
+        return back(fallback: route('job-offers.show', $jobOffer));
     }
 
     public function update(UpdateCoverLetterRequest $request, JobOffer $jobOffer): RedirectResponse

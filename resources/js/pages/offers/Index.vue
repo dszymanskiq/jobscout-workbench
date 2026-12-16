@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
+import { Head, Link, useForm, usePage, usePoll } from '@inertiajs/vue3';
 import { computed, watch } from 'vue';
 import PanelLayout from '../../components/PanelLayout.vue';
 import ApplicationAction from './ApplicationAction.vue';
-import CoverLetterActions from './CoverLetterActions.vue';
-import { employmentLabel, locationLabel, salaryLabels, webLink, type Offer } from './offer';
+import CoverLetterRow from './CoverLetterRow.vue';
+import { employmentLabel, isGeneratingCoverLetter, locationLabel, salaryLabels, webLink, type Offer } from './offer';
 
 type Filters = { q: string; job_type: string; application: string };
 
@@ -22,8 +22,10 @@ const props = defineProps<{
 
 const form = useForm({ ...props.filters });
 const page = usePage();
-const showLetters = computed(() => props.offers.data.some((offer) => offer.hasCoverLetter));
+const hasPendingLetters = computed(() => props.offers.data.some((offer) => isGeneratingCoverLetter(offer.coverLetter?.status)));
+const { start, stop } = usePoll(2000, { only: ['offers'] }, { autoStart: false });
 
+watch(hasPendingLetters, (value) => value ? start() : stop(), { immediate: true });
 watch(() => props.filters, (filters) => form.defaults(filters).reset());
 
 function filterOffers() {
@@ -73,7 +75,7 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
             <template v-if="offers.data.length">
                 <p class="muted results-count" role="status">Showing {{ offers.meta.from }}–{{ offers.meta.to }} of {{ offers.meta.total }}</p>
                 <div class="table-card" role="region" aria-label="Offers table" tabindex="0">
-                    <table :class="{ 'with-letters': showLetters }">
+                    <table>
                         <thead>
                             <tr>
                                 <th scope="col">Role and employer</th>
@@ -83,7 +85,7 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                                 <th scope="col">Found / deadline</th>
                                 <th scope="col">Links</th>
                                 <th scope="col">Application</th>
-                                <th v-if="showLetters" scope="col">Cover letter</th>
+                                <th scope="col">Cover letter</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -115,9 +117,8 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                                     </span>
                                     <ApplicationAction :offer-id="offer.id" :sent="Boolean(offer.sentAt)" />
                                 </td>
-                                <td v-if="showLetters">
-                                    <CoverLetterActions v-if="offer.hasCoverLetter" :offer-id="offer.id" :has-template="hasCoverLetterTemplate" />
-                                    <span v-else>—</span>
+                                <td>
+                                    <CoverLetterRow :offer="offer" :has-template="hasCoverLetterTemplate" />
                                 </td>
                             </tr>
                         </tbody>

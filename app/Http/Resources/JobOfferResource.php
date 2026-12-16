@@ -29,6 +29,11 @@ class JobOfferResource extends JsonResource
             'application' => $this->evidence['application'] ?? null,
             'sentAt' => $this->whenLoaded('latestApplicationEvent', fn ($event) => $event->sent ? $event->created_at->toIso8601String() : null),
             'hasCoverLetter' => $this->whenHas('has_cover_letter'),
+            'coverLetter' => $this->when($this->relationLoaded('latestCoverLetter'), fn () => [
+                'status' => $this->latestCoverLetter?->status,
+                'error' => $this->latestCoverLetter?->error,
+                'unaided' => $this->evidence['cover_letter_unaided'] ?? false,
+            ]),
         ];
     }
 }

@@ -44,6 +44,11 @@ class JobOffer extends Model
         return $this->hasMany(CoverLetter::class);
     }
 
+    public function latestCoverLetter(): HasOne
+    {
+        return $this->coverLetters()->one()->latestOfMany();
+    }
+
     public function savedCoverLetter(): HasOne
     {
         return $this->coverLetters()->one()->ofMany(['id' => 'max'], fn (Builder $query) => $query->where('status', 'ready'));

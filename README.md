@@ -59,7 +59,7 @@ Start a worker with Sail once the agent is available inside the app container.
 
 A worker outside Sail can run `php artisan queue:work job-searches` against the same application database with a locally installed agent. Start one worker process per simultaneous search you want to run. The dashboard starts a background search for a single type and refreshes the counts as it runs.
 
-The same worker prepares cover letters on demand. Open a saved offer to generate and edit its draft. Copy uses the saved text, and PDF export uses the DOCX template uploaded in Settings.
+The same worker prepares cover letters on demand from the Offers table, in the language of the original posting. Open an offer to edit its draft. Copy uses the saved text, and PDF export uses the DOCX template uploaded in Settings.
 
 Use a job board’s filtered listing URL as its starting URL or optional **Search URL**. The worker passes those URLs, the job profile, the offer cap, and the website scope to the selected agent. The agent navigates the sources, handles pagination, evaluates listings, and reports what it found and what it could access. Enabling broader scope instructs the agent to follow listing and application links to other public sites from the configured sources. Laravel saves the results and deduplicates by normalized listing URL.
 

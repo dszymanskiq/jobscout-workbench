@@ -21,7 +21,7 @@ class JobOfferController extends Controller
         $user = $request->user();
         $filters = $request->validated();
 
-        $offers = JobOffer::forUser($user)->with(['jobType', 'latestApplicationEvent'])
+        $offers = JobOffer::forUser($user)->with(['jobType', 'latestApplicationEvent', 'latestCoverLetter:id,job_offer_id,status,error'])
             ->withExists(['coverLetters as has_cover_letter' => fn (Builder $query) => $query->where('status', 'ready')])
             ->when(isset($filters['q']), function (Builder $query) use ($filters): void {
                 $term = '%'.$filters['q'].'%';
@@ -50,7 +50,7 @@ class JobOfferController extends Controller
                 'job_type' => isset($filters['job_type']) ? (string) $filters['job_type'] : '',
                 'application' => $filters['application'] ?? '',
             ],
-            'jobTypes' => JobType::withTrashed()
+            'jobTypes' => fn () => JobType::withTrashed()
                 ->whereHas('offers', fn (Builder $query) => $query->forUser($user))
                 ->orderBy('name')->get(['id', 'name']),
         ]);
@@ -78,7 +78,7 @@ class JobOfferController extends Controller
 
     private function coverLetter(JobOffer $offer): array
     {
-        $latest = $offer->coverLetters()->latest('id')->first();
+        $latest = $offer->latestCoverLetter()->first();
         $saved = $latest?->status === 'ready' ? $latest : $offer->savedCoverLetter()->first();
 
         return [
@@ -86,8 +86,6 @@ class JobOfferController extends Controller
             'status' => $latest?->status,
             'error' => $latest?->error,
             'postingLanguage' => $offer->evidence['posting_language'] ?? null,
-            'requiredLanguage' => $offer->evidence['cover_letter_language'] ?? null,
-            'lastLanguage' => $latest?->language,
             'maxLength' => $offer->coverLetterMaxLength(),
             'employerLimit' => $offer->evidence['cover_letter_max_length'] ?? null,
             'unaided' => $offer->evidence['cover_letter_unaided'] ?? false,

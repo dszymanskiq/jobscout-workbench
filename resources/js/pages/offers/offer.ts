@@ -10,6 +10,7 @@ export type Offer = {
     searchRunId: number;
     sentAt?: string | null;
     hasCoverLetter?: boolean;
+    coverLetter?: CoverLetterState;
     title: string;
     employer: string;
     source: string | null;
@@ -26,17 +27,22 @@ export type Offer = {
     application: { status: string; url: string | null } | null;
 };
 
-export type CoverLetter = {
-    saved: { id: number; body: string; language: string } | null;
+type CoverLetterState = {
     status: 'queued' | 'running' | 'ready' | 'failed' | null;
     error: string | null;
-    postingLanguage: string | null;
-    requiredLanguage: string | null;
-    lastLanguage: string | null;
-    maxLength: number;
-    employerLimit: number | null;
     unaided: boolean;
 };
+
+export type CoverLetter = CoverLetterState & {
+    saved: { id: number; body: string; language: string } | null;
+    postingLanguage: string | null;
+    maxLength: number;
+    employerLimit: number | null;
+};
+
+export function isGeneratingCoverLetter(status: CoverLetterState['status'] | undefined) {
+    return status === 'queued' || status === 'running';
+}
 
 export const applicationStatuses: Record<string, string> = {
     interactive_button: 'Apply button on listing',

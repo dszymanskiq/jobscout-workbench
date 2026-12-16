@@ -93,12 +93,8 @@ dt {
 
 table {
     width: 100%;
-    min-width: 57rem;
-    border-collapse: collapse;
-}
-
-table.with-letters {
     min-width: 67rem;
+    border-collapse: collapse;
 }
 
 .offer-error {
@@ -126,7 +122,7 @@ tbody th {
     overflow-wrap: anywhere;
 }
 
-td:last-child {
+td:nth-last-child(2) {
     white-space: nowrap;
 }
 

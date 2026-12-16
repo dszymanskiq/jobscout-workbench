@@ -8,9 +8,6 @@ class GenerateCoverLetterRequest extends FormRequest
 {
     public function rules(): array
     {
-        return [
-            'language' => ['nullable', 'string', 'max:80'],
-            'revision_id' => ['nullable', 'integer', 'min:1'],
-        ];
+        return ['revision_id' => ['nullable', 'integer', 'min:1']];
     }
 }

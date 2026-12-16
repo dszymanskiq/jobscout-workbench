@@ -25,7 +25,7 @@ class JobOfferCoverLetterTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_generation_uses_the_required_language_and_current_agent_and_reuses_the_saved_revision(): void
+    public function test_generation_from_the_table_uses_the_posting_language_and_the_current_agent(): void
     {
         Queue::fake();
         config(['search.executables.codex' => PHP_BINARY]);
@@ -38,19 +38,24 @@ class JobOfferCoverLetterTest extends TestCase
             'description' => 'Maintain billing integrations.',
         ]);
         $generate = route('job-offers.cover-letter.generate', $offer);
+        $table = route('job-offers.index', ['q' => 'API Engineer']);
 
-        $this->actingAs($owner)->post($generate, ['language' => 'Polish'])->assertRedirectToRoute('job-offers.show', $offer);
-        $this->post($generate)->assertRedirectToRoute('job-offers.show', $offer);
+        $this->actingAs($owner)->from($table)->post($generate, ['language' => 'English'])->assertRedirect($table);
+        $this->from($table)->post($generate)->assertRedirect($table);
+        $this->get($table)->assertInertia(fn (Assert $page) => $page
+            ->where('offers.data.0.coverLetter.status', 'queued')
+            ->where('offers.data.0.hasCoverLetter', false)
+        );
         $letter = $offer->coverLetters()->sole();
         Queue::assertPushed(GenerateCoverLetter::class, 1);
-        $this->assertSame('English', $letter->language);
+        $this->assertSame('Polish', $letter->language);
         $this->assertSame(CodingAgent::Codex, $letter->agent);
         $this->get(route('job-offers.cover-letter.text', $offer))->assertNotFound();
 
-        $body = "Dear hiring team,\n\nI would like to help maintain your billing integrations.\n\nKind regards";
+        $body = "Dzień dobry,\n\nChętnie pomogę w utrzymaniu integracji płatniczych.\n\nZ poważaniem";
         Process::fake(function (PendingProcess $process) use ($body) {
             $input = json_decode(str($process->input)->afterLast("\n\n")->value(), true);
-            $this->assertSame('English', $input['language']);
+            $this->assertSame('Polish', $input['language']);
             $this->assertSame(500, $input['max_characters']);
             $this->assertSame('Maintain billing integrations.', $input['duties']);
             $this->assertSame('Mention my confirmed work on payment APIs.', $input['writing_instructions']);
@@ -67,12 +72,13 @@ class JobOfferCoverLetterTest extends TestCase
         $job->handle(app(CodingAgentRunner::class));
         $this->assertSame('ready', $letter->refresh()->status);
         $this->assertNotSame($body, $letter->getRawOriginal('body'));
-        $this->post($generate)->assertRedirectToRoute('job-offers.show', $offer);
+        $this->from($table)->post($generate)->assertRedirect($table);
         Queue::assertPushed(GenerateCoverLetter::class, 1);
         Process::assertRanTimes(fn (PendingProcess $process) => true, 1);
 
         $this->get(route('job-offers.index'))->assertInertia(fn (Assert $page) => $page
             ->where('offers.data.0.hasCoverLetter', true)
+            ->where('offers.data.0.coverLetter.status', 'ready')
             ->missing('offers.data.0.body')
         );
         $this->get(route('job-offers.show', $offer))->assertInertia(fn (Assert $page) => $page
@@ -90,11 +96,11 @@ class JobOfferCoverLetterTest extends TestCase
         config(['search.executables.hermes' => PHP_BINARY]);
         $owner = User::factory()->create();
         $owner->searchSettings()->create(['agent' => CodingAgent::Hermes]);
-        $offer = $this->offer($owner);
+        $offer = $this->offer($owner, ['posting_language' => 'Polish']);
         $saved = $offer->coverLetters()->create(['body' => 'Existing draft', 'language' => 'Polish', 'status' => 'ready']);
 
         $this->actingAs($owner)->post(route('job-offers.cover-letter.generate', $offer), [
-            'language' => 'Polish', 'revision_id' => $saved->id,
+            'revision_id' => $saved->id,
         ])->assertRedirectToRoute('job-offers.show', $offer);
 
         Process::fake(fn () => Process::result(errorOutput: 'CLI private data', exitCode: 1));
@@ -167,18 +173,59 @@ class JobOfferCoverLetterTest extends TestCase
         $this->assertDatabaseCount('job_application_events', 0);
     }
 
-    public function test_old_offers_require_a_language_and_generation_honors_an_unaided_rule(): void
+    public function test_old_offers_get_their_language_from_the_original_posting(): void
     {
         Queue::fake();
-        $owner = User::factory()->create();
+        config(['search.executables.opencode' => PHP_BINARY]);
+        $owner = User::factory()->create(['cover_letter_instructions' => 'Mention my confirmed work on payment APIs.']);
         $owner->searchSettings()->create(['agent' => CodingAgent::OpenCode]);
-
-        $offer = $this->offer($owner);
-        $this->actingAs($owner)->post(route('job-offers.cover-letter.generate', $offer))->assertSessionHasErrors('language');
-        Queue::assertNothingPushed();
-        $this->post(route('job-offers.cover-letter.generate', $offer), ['language' => 'Polish'])
+        $offer = $this->offer($owner, ['cover_letter_language' => 'English']);
+        $this->actingAs($owner)->post(route('job-offers.cover-letter.generate', $offer))
             ->assertRedirectToRoute('job-offers.show', $offer);
-        $this->assertSame('Polish', $offer->coverLetters()->sole()->language);
+        $letter = $offer->coverLetters()->sole();
+        $this->assertNull($letter->language);
+
+        Process::fake(function (PendingProcess $process) use ($offer) {
+            $prompt = $process->command[array_key_last($process->command)];
+            $permissions = json_decode($process->environment['OPENCODE_CONFIG_CONTENT'], true)['permission'];
+
+            if (isset($permissions['webfetch'])) {
+                $this->assertStringEndsWith($offer->listing_url, $prompt);
+                $this->assertStringNotContainsString('payment APIs', $prompt);
+                $result = ['posting_language' => 'Polish'];
+            } else {
+                $input = json_decode(str($prompt)->afterLast("\n\n")->value(), true);
+                $this->assertSame('Polish', $input['language']);
+                $this->assertSame('Mention my confirmed work on payment APIs.', $input['writing_instructions']);
+                $result = ['body' => 'Dzień dobry, chętnie dołączę do zespołu.'];
+            }
+
+            return json_encode(['type' => 'text', 'part' => ['text' => json_encode($result)]]);
+        });
+
+        (new GenerateCoverLetter($letter->id))->handle(app(CodingAgentRunner::class));
+        $this->assertSame('Polish', $offer->refresh()->evidence['posting_language']);
+        $this->assertSame('Polish', $letter->refresh()->language);
+        $this->assertSame('ready', $letter->status);
+        Process::assertRanTimes(fn (PendingProcess $process) => true, 2);
+    }
+
+    public function test_generation_requires_a_verified_posting_language_and_honors_unaided_rules(): void
+    {
+        Queue::fake();
+        config(['search.executables.hermes' => PHP_BINARY]);
+        $owner = User::factory()->create();
+        $owner->searchSettings()->create(['agent' => CodingAgent::Hermes]);
+        $offer = $this->offer($owner);
+        $this->actingAs($owner)->post(route('job-offers.cover-letter.generate', $offer))
+            ->assertRedirectToRoute('job-offers.show', $offer);
+
+        Process::fake(fn () => '{"posting_language":null}');
+        $letter = $offer->coverLetters()->sole();
+        (new GenerateCoverLetter($letter->id))->handle(app(CodingAgentRunner::class));
+        $this->assertSame('failed', $letter->refresh()->status);
+        $this->assertNull($letter->body);
+        Process::assertRanTimes(fn (PendingProcess $process) => true, 1);
 
         $unaided = $this->offer($owner, ['posting_language' => 'Polish', 'cover_letter_unaided' => true]);
         $this->post(route('job-offers.cover-letter.generate', $unaided))->assertSessionHasErrors('coverLetter');
