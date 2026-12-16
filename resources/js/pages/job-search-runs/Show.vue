@@ -2,29 +2,9 @@
 import { Head, Link, usePoll } from '@inertiajs/vue3';
 import { computed, watch } from 'vue';
 import PanelLayout from '../../components/PanelLayout.vue';
+import { applicationStatuses, employmentLabel, locationLabel, salaryLabels, webLink, type Offer } from '../offers/offer';
 import { resultLabel } from './status';
 
-type Place = { address?: { addressLocality?: string; addressCountry?: string } };
-type Region = { name?: string };
-type Salary = {
-    currency?: string;
-    value?: { value?: number; minValue?: number; maxValue?: number; unitText?: string };
-};
-type Offer = {
-    id: number;
-    title: string;
-    employer: string;
-    source: string | null;
-    url: string;
-    fit: string | null;
-    description: string | null;
-    deadline: string | null;
-    admittedAt: string;
-    location: { places?: Place | Place[]; requirements?: Region | Region[]; mode?: string | string[] };
-    employmentType: string | string[] | null;
-    salary: Salary | Salary[] | null;
-    application: { status: string; url: string | null } | null;
-};
 type Coverage = {
     name: string;
     url: string;
@@ -100,59 +80,12 @@ const sourceStatuses: Record<string, string> = {
     searching: 'Searching…',
 };
 
-const applicationStatuses: Record<string, string> = {
-    interactive_button: 'Apply button on listing',
-    email_gate: 'Email application',
-    public_page: 'Public page checked',
-    inactive: 'Application link inactive',
-    unverified_link: 'Application link unverified',
-    unverified: 'Application route unverified',
-};
-
 function coverageLabel(status: string) {
     if (!isActive.value && status === 'pending') return 'Skipped';
     if (!isActive.value && status === 'searching') return 'Interrupted';
     return sourceStatuses[status] ?? status;
 }
 
-function list<T>(values: T | T[] | null | undefined): T[] {
-    return Array.isArray(values) ? values : values == null ? [] : [values];
-}
-
-function locationLabel(location: Offer['location']) {
-    const cities = list(location.places).map((place) => place?.address?.addressLocality).filter(Boolean);
-    const regions = list(location.requirements).map((region) => region?.name).filter(Boolean);
-    const remote = list(location.mode).includes('TELECOMMUTE');
-
-    if (remote) return regions.length ? `Remote · ${[...new Set(regions)].join(', ')}` : 'Remote';
-    return [...new Set(cities.length ? cities : regions)].join(', ');
-}
-
-function employmentLabel(employment: Offer['employmentType']) {
-    return list(employment)
-        .filter((value) => typeof value === 'string')
-        .map((value) => value.replaceAll('_', ' ').toLowerCase())
-        .join(', ');
-}
-
-function salaryLabels(salary: Offer['salary']) {
-    return list(salary).flatMap((entry) => {
-        if (!entry?.value) return [];
-
-        const { currency, value } = entry;
-        const minimum = value.minValue?.toLocaleString();
-        const maximum = value.maxValue?.toLocaleString();
-        const amount = minimum && maximum ? `${minimum}–${maximum}` : value.value?.toLocaleString() ?? minimum ?? maximum;
-        if (!amount) return [];
-
-        const pay = typeof currency === 'string' ? `${amount} ${currency}` : amount;
-        return [typeof value.unitText === 'string' ? `${pay} / ${value.unitText.toLowerCase()}` : pay];
-    });
-}
-
-function webLink(value: string | null) {
-    return value && /^https?:\/\//i.test(value) ? value : undefined;
-}
 </script>
 
 <template>
@@ -246,7 +179,7 @@ function webLink(value: string | null) {
                         <div class="card-heading">
                             <div>
                                 <h3>
-                                    <a :href="webLink(offer.url)" target="_blank" rel="noopener noreferrer">{{ offer.title }}</a>
+                                    <Link :href="`/offers/${offer.id}`">{{ offer.title }}</Link>
                                 </h3>
                                 <p class="offer-employer">{{ offer.employer }}</p>
                             </div>
@@ -254,10 +187,10 @@ function webLink(value: string | null) {
                         </div>
                         <p v-if="offer.fit" class="fit">{{ offer.fit }}</p>
                         <dl class="offer-facts">
-                            <div v-if="offer.source"><dt>Source</dt><dd>{{ offer.source }}</dd></div>
+                            <div><dt>Source</dt><dd><a :href="webLink(offer.url)" target="_blank" rel="noopener noreferrer">{{ offer.source ?? 'View listing' }}</a></dd></div>
                             <div v-if="employmentLabel(offer.employmentType)"><dt>Employment</dt><dd>{{ employmentLabel(offer.employmentType) }}</dd></div>
                             <div v-if="salaryLabels(offer.salary).length"><dt>Published pay</dt><dd>{{ salaryLabels(offer.salary).join(' · ') }}</dd></div>
-                            <div v-if="offer.deadline"><dt>Deadline</dt><dd><time :datetime="offer.deadline">{{ offer.deadline.slice(0, 10) }}</time></dd></div>
+                            <div v-if="offer.deadline"><dt>Deadline</dt><dd><time :datetime="offer.deadline">{{ offer.deadline }}</time></dd></div>
                             <div><dt>Saved</dt><dd><time :datetime="offer.admittedAt">{{ formatTime(offer.admittedAt) }}</time></dd></div>
                             <div v-if="offer.application">
                                 <dt>Application</dt>

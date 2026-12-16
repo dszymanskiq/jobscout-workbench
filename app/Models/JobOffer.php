@@ -6,6 +6,9 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Facades\Date;
 
 #[Fillable([
@@ -15,6 +18,32 @@ use Illuminate\Support\Facades\Date;
 class JobOffer extends Model
 {
     public $timestamps = false;
+
+    public function jobType(): BelongsTo
+    {
+        return $this->belongsTo(JobType::class)->withTrashed();
+    }
+
+    public function jobSearchRun(): BelongsTo
+    {
+        return $this->belongsTo(JobSearchRun::class);
+    }
+
+    public function applicationEvents(): HasMany
+    {
+        return $this->hasMany(JobApplicationEvent::class);
+    }
+
+    public function latestApplicationEvent(): HasOne
+    {
+        return $this->applicationEvents()->one()->latestOfMany();
+    }
+
+    #[Scope]
+    protected function forUser(Builder $query, User $user): void
+    {
+        $query->whereRelation('jobSearchRun', 'user_id', $user->id);
+    }
 
     #[Scope]
     protected function admittedToday(Builder $query): void
