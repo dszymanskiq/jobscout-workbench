@@ -122,13 +122,20 @@ tbody th {
     overflow-wrap: anywhere;
 }
 
-td:nth-last-child(2) {
+.offer-action-cell {
+    width: 10.5rem;
+    min-width: 10.5rem;
+}
+
+.offer-action-cell :deep(.button) {
+    width: 100%;
+    padding-inline: 0.55rem;
     white-space: nowrap;
 }
 
 .application-status {
     display: inline-block;
-    margin-bottom: 0.35rem;
+    margin-top: 0.35rem;
     border-radius: 1rem;
     padding: 0.18rem 0.55rem;
     background: #edf2eb;

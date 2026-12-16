@@ -22,7 +22,7 @@ defineProps<{
             :error-bag="`cover-letter-${offer.id}`" :options="{ preserveScroll: true }"
             v-slot="{ processing, errors }"
         >
-            <button type="submit" class="button button-primary" :disabled="processing">
+            <button type="submit" class="button" :disabled="processing">
                 {{ offer.coverLetter?.status === 'failed' ? 'Retry generation' : 'Generate cover letter' }}
             </button>
             <p v-if="errors.coverLetter" class="letter-error" role="alert">{{ errors.coverLetter }}</p>
@@ -32,10 +32,6 @@ defineProps<{
 </template>
 
 <style scoped>
-.letter-cell {
-    min-width: 12rem;
-}
-
 .letter-cell p {
     margin: 0.35rem 0 0;
     font-size: 0.85rem;

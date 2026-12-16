@@ -111,13 +111,13 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                                         target="_blank" rel="noopener noreferrer"
                                     >Apply</a>
                                 </td>
-                                <td>
+                                <td class="offer-action-cell">
+                                    <ApplicationAction :offer-id="offer.id" :sent="Boolean(offer.sentAt)" />
                                     <span class="application-status" :class="{ 'is-sent': offer.sentAt }" aria-live="polite">
                                         {{ offer.sentAt ? 'Sent' : 'Not sent' }}
                                     </span>
-                                    <ApplicationAction :offer-id="offer.id" :sent="Boolean(offer.sentAt)" />
                                 </td>
-                                <td>
+                                <td class="offer-action-cell">
                                     <CoverLetterRow :offer="offer" :has-template="hasCoverLetterTemplate" />
                                 </td>
                             </tr>
