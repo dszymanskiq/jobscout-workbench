@@ -10,7 +10,7 @@ class CoverLetterInstructionsController extends Controller
 {
     public function __invoke(SaveCoverLetterInstructionsRequest $request): RedirectResponse
     {
-        $request->user()->forceFill($request->validated())->save();
+        $request->user()->update($request->validated());
 
         Inertia::flash('instructions_status', 'Instructions saved.');
 
