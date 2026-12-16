@@ -46,8 +46,9 @@ class JobSearchAgentTest extends TestCase
             $this->assertSame(['https://board.example/jobs/1'], $instructions['previously_saved_urls']);
 
             if ($agent === CodingAgent::Codex) {
-                $this->assertSame([PHP_BINARY, '--ask-for-approval', 'never', 'exec'], array_slice($process->command, 0, 4));
-                $this->assertContains('read-only', $process->command);
+                $this->assertSame([PHP_BINARY, 'exec', '--dangerously-bypass-approvals-and-sandbox'], array_slice($process->command, 0, 3));
+                $this->assertNotContains('--ask-for-approval', $process->command);
+                $this->assertNotContains('--sandbox', $process->command);
                 $this->assertContains('web_search="disabled"', $process->command);
                 $this->assertStringContainsString('command="/worker/playwright-mcp"', implode(' ', $process->command));
                 $this->assertStringContainsString('browser_click', implode(' ', $process->command));

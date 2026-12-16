@@ -37,8 +37,9 @@ class JobSearchAgent
         try {
             [$command, $input, $environment] = match ($agent) {
                 CodingAgent::Codex => [[
-                    $executable, '--ask-for-approval', 'never', 'exec', '--skip-git-repo-check', '--ephemeral', '--ignore-rules',
-                    '--sandbox', 'read-only', '--disable', 'shell_tool', '--disable', 'unified_exec',
+                    $executable, 'exec', '--dangerously-bypass-approvals-and-sandbox',
+                    '--skip-git-repo-check', '--ephemeral', '--ignore-rules',
+                    '--disable', 'shell_tool', '--disable', 'unified_exec',
                     '--disable', 'apps', '--disable', 'plugins', '--disable', 'multi_agent',
                     '-c', 'skills.config=[]', ...$this->codexBrowserOptions(),
                     '--output-last-message', $directory.'/result.json', '-',
