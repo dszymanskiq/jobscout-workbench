@@ -1,0 +1,70 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Requests\FilterJobOffersRequest;
+use App\Http\Resources\JobOfferResource;
+use App\Models\JobApplicationEvent;
+use App\Models\JobOffer;
+use App\Models\JobType;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class JobOfferController extends Controller
+{
+    public function index(FilterJobOffersRequest $request): Response|RedirectResponse
+    {
+        $user = $request->user();
+        $filters = $request->validated();
+
+        $offers = JobOffer::forUser($user)->with(['jobType', 'latestApplicationEvent'])
+            ->when(isset($filters['q']), function (Builder $query) use ($filters): void {
+                $term = '%'.$filters['q'].'%';
+                $query->where(fn (Builder $text) => $text->whereLike('title', $term)->orWhereLike('employer', $term));
+            })
+            ->when($filters['job_type'] ?? null, fn (Builder $query, $type) => $query->where('job_type_id', $type));
+
+        $sent = fn (Builder $query) => $query->where('sent', true);
+        match ($filters['application'] ?? null) {
+            'sent' => $offers->whereHas('latestApplicationEvent', $sent),
+            'unsent' => $offers->whereDoesntHave('latestApplicationEvent', $sent),
+            default => null,
+        };
+
+        $page = $offers->orderByDesc('admitted_at')->orderByDesc('id')->paginate(15)->appends($filters);
+
+        if ($page->currentPage() > $page->lastPage()) {
+            return to_route('job-offers.index', [...$filters, 'page' => $page->lastPage()]);
+        }
+
+        return Inertia::render('offers/Index', [
+            'offers' => JobOfferResource::collection($page),
+            'filters' => [
+                'q' => $filters['q'] ?? '',
+                'job_type' => isset($filters['job_type']) ? (string) $filters['job_type'] : '',
+                'application' => $filters['application'] ?? '',
+            ],
+            'jobTypes' => JobType::withTrashed()
+                ->whereHas('offers', fn (Builder $query) => $query->forUser($user))
+                ->orderBy('name')->get(['id', 'name']),
+        ]);
+    }
+
+    public function show(JobOffer $jobOffer): Response
+    {
+        $jobOffer->load(['jobType', 'latestApplicationEvent']);
+
+        return Inertia::render('offers/Show', [
+            'offer' => JobOfferResource::make($jobOffer)->resolve(),
+            'applicationHistory' => $jobOffer->applicationEvents()->latest('id')->get()->map(
+                fn (JobApplicationEvent $event) => [
+                    'id' => $event->id,
+                    'sent' => $event->sent,
+                    'recordedAt' => $event->created_at->toIso8601String(),
+                ],
+            ),
+        ]);
+    }
+}

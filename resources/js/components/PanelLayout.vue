@@ -2,7 +2,7 @@
 import { Form, Link } from '@inertiajs/vue3';
 
 defineProps<{
-    active: 'home' | 'job-types' | 'job-sources' | 'settings';
+    active: 'home' | 'offers' | 'job-types' | 'job-sources' | 'settings';
 }>();
 </script>
 
@@ -12,6 +12,7 @@ defineProps<{
             <Link href="/" class="panel-brand">JobScout Workbench</Link>
             <nav class="panel-nav" aria-label="Main">
                 <Link href="/" :aria-current="active === 'home' ? 'page' : undefined">Dashboard</Link>
+                <Link href="/offers" :aria-current="active === 'offers' ? 'page' : undefined">Offers</Link>
                 <Link href="/job-types" :aria-current="active === 'job-types' ? 'page' : undefined">Job types</Link>
                 <Link href="/job-sources" :aria-current="active === 'job-sources' ? 'page' : undefined">Job sources</Link>
                 <Link href="/settings" :aria-current="active === 'settings' ? 'page' : undefined">Settings</Link>

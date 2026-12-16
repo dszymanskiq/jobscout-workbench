@@ -59,6 +59,7 @@ class JobSearchTest extends TestCase
             'employer' => '<b>Employer &amp; Co '.str_repeat('Ż', 255).'</b>',
             'description' => '<p>Build Laravel&nbsp;applications.</p><p>Maintain APIs &amp; integrations.<br>Review code.</p>',
             'fit' => '<b>Laravel duties fit.</b>',
+            'follow_up' => '<b>Confirm office frequency.</b>',
             'salary' => ['currency' => '<b>PLN</b>', 'value' => ['minValue' => 100, 'unitText' => '<i>HOUR</i>']],
             'application' => ['status' => 'unverified', 'url' => 'ftp://board.example/apply'],
         ];
@@ -87,6 +88,7 @@ class JobSearchTest extends TestCase
         $this->assertSame('Employer & Co '.str_repeat('Ż', 241), $offer->employer);
         $this->assertSame('Build Laravel applications. Maintain APIs & integrations. Review code.', $offer->evidence['description']);
         $this->assertSame('Laravel duties fit.', $offer->evidence['fit']);
+        $this->assertSame('Confirm office frequency.', $offer->evidence['follow_up']);
         $this->assertSame('PLN', $offer->evidence['salary']['currency']);
         $this->assertSame(100, $offer->evidence['salary']['value']['minValue']);
         $this->assertSame('HOUR', $offer->evidence['salary']['value']['unitText']);

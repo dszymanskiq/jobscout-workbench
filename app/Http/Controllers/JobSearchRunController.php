@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Resources\JobSearchOfferResource;
+use App\Http\Resources\JobOfferResource;
 use App\Http\Resources\JobSearchRunResource;
 use App\Jobs\RunJobSearch;
 use App\Models\JobSearchRun;
@@ -23,7 +23,7 @@ class JobSearchRunController extends Controller
 
         return Inertia::render('job-search-runs/Show', [
             'run' => JobSearchRunResource::make($jobSearchRun)->resolve(),
-            'offers' => fn () => JobSearchOfferResource::collection(
+            'offers' => fn () => JobOfferResource::collection(
                 $jobSearchRun->offers()->orderBy('id')->paginate(15),
             ),
         ]);

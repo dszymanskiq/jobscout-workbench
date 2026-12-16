@@ -116,6 +116,7 @@ class JobSearch
             'job_source' => $source,
             'description' => $this->text($candidate['description'] ?? null, 5500),
             'fit' => $this->text($candidate['fit'] ?? null, 500),
+            'follow_up' => $this->text($candidate['follow_up'] ?? null, 1000),
             'published' => $this->text($candidate['published'] ?? null, 100),
             'deadline' => $this->text($candidate['deadline'] ?? null, 100),
             'location' => $this->details((array) ($candidate['location'] ?? [])),

@@ -1,0 +1,203 @@
+.offers-page h1,
+.offers-page h2,
+.offer-heading p,
+.application-heading p {
+    margin: 0;
+}
+
+h1 {
+    font-size: clamp(1.8rem, 5vw, 2.7rem);
+    letter-spacing: -0.035em;
+    overflow-wrap: anywhere;
+}
+
+h2 {
+    font-size: 1.05rem;
+}
+
+a:not(.button),
+summary {
+    color: #234b36;
+    text-underline-offset: 0.18em;
+}
+
+.offer-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 0.75rem;
+    margin: 1.15rem 0;
+}
+
+.offer-filters > div {
+    display: grid;
+    gap: 0.35rem;
+    min-width: 0;
+}
+
+.offer-filters label {
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.offer-filters > div:first-child {
+    flex: 1 1 14rem;
+}
+
+.offer-filters input,
+.offer-filters select {
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0.55rem 0.7rem;
+    border: 1px solid #8a9b8e;
+    border-radius: 0.4rem;
+    box-sizing: border-box;
+    background: #fff;
+    color: inherit;
+    font: inherit;
+    font-weight: 400;
+}
+
+.offer-filters > a {
+    align-self: center;
+}
+
+.muted,
+.secondary,
+dt {
+    color: #45554a;
+    font-size: 0.85rem;
+}
+
+.secondary {
+    display: block;
+    margin-top: 0.18rem;
+    font-weight: 400;
+}
+
+.results-count {
+    margin: 0 0 0.55rem;
+}
+
+.table-card,
+.offer-card,
+.empty-state {
+    border: 1px solid #d5dfd5;
+    border-radius: 0.75rem;
+    background: #fff;
+}
+
+.table-card {
+    overflow-x: auto;
+}
+
+table {
+    width: 100%;
+    min-width: 57rem;
+    border-collapse: collapse;
+}
+
+th,
+td {
+    padding: 0.85rem 0.75rem;
+    text-align: left;
+    vertical-align: top;
+    font-size: 0.875rem;
+}
+
+thead {
+    background: #edf2eb;
+}
+
+tbody tr {
+    border-top: 1px solid #dce5dc;
+}
+
+tbody th {
+    min-width: 9rem;
+    overflow-wrap: anywhere;
+}
+
+td:last-child {
+    white-space: nowrap;
+}
+
+.application-status {
+    display: inline-block;
+    margin-bottom: 0.35rem;
+    border-radius: 1rem;
+    padding: 0.18rem 0.55rem;
+    background: #edf2eb;
+    color: #45554a;
+    font-size: 0.8rem;
+    font-weight: 650;
+}
+
+.application-status.is-sent {
+    background: #dff3e7;
+    color: #155739;
+}
+
+.offer-pagination,
+.application-heading,
+.offer-links,
+.offer-heading {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.7rem 1rem;
+}
+
+.offer-pagination {
+    justify-content: center;
+    margin-top: 1rem;
+    font-size: 0.875rem;
+}
+
+.offer-details {
+    max-width: 61rem;
+}
+
+.back-link {
+    display: inline-block;
+    margin-bottom: 1rem;
+}
+
+.offer-heading,
+.application-heading {
+    justify-content: space-between;
+    align-items: center;
+}
+
+.offer-card {
+    margin: 1rem 0 0;
+    padding: 1rem 1.2rem;
+    overflow-wrap: anywhere;
+}
+
+.offer-facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+    gap: 0.85rem 1.25rem;
+}
+
+dd,
+.offer-evidence p {
+    margin: 0.25rem 0 0;
+}
+
+.offer-evidence > div + div,
+.application-history {
+    margin-top: 1rem;
+}
+
+.application-history summary {
+    cursor: pointer;
+}
+
+.empty-state {
+    padding: 1.25rem;
+}
+
+.empty-state p {
+    margin: 0 0 0.35rem;
+}
