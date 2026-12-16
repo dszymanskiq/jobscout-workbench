@@ -5,17 +5,17 @@ namespace App\Http\Controllers;
 use App\Enums\CodingAgent;
 use App\Http\Requests\SaveSearchSettingsRequest;
 use App\Http\Resources\SearchSettingsResource;
-use App\Services\CoverLetterTemplate;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\Process\ExecutableFinder;
 
 class SearchSettingsController extends Controller
 {
-    public function edit(Request $request, ExecutableFinder $finder, CoverLetterTemplate $template): Response
+    public function edit(Request $request, ExecutableFinder $finder): Response
     {
         $user = $request->user();
         $settings = $user->searchSettings()->firstOrNew();
@@ -28,7 +28,7 @@ class SearchSettingsController extends Controller
             'settings' => SearchSettingsResource::make($settings)->resolve(),
             'agents' => $this->agentOptions($finder),
             'coverLetterInstructions' => $user->cover_letter_instructions,
-            'hasTemplate' => $template->exists($user),
+            'hasTemplate' => Storage::disk('local')->fileExists($user->coverLetterTemplatePath()),
         ]);
     }
 

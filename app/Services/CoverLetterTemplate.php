@@ -2,14 +2,11 @@
 
 namespace App\Services;
 
-use App\Models\User;
 use Closure;
 use DOMDocument;
 use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use PhpOffice\PhpWord\Settings;
@@ -21,30 +18,20 @@ class CoverLetterTemplate
 {
     private const PLACEHOLDER = 'cover_letter';
 
-    public function exists(User $user): bool
+    public function validate(string $path): void
     {
-        return is_file($this->path($user));
-    }
+        $this->validateDocument($path);
 
-    public function save(User $user, UploadedFile $file): void
-    {
-        $upload = $file->getPathname();
-        $this->validateDocument($upload);
-
-        $this->withTemplate($upload, function (TemplateProcessor $document): void {
+        $this->withTemplate($path, function (TemplateProcessor $document): void {
             if (($document->getVariableCount()[self::PLACEHOLDER] ?? 0) !== 1) {
                 throw new InvalidArgumentException('Add the ${cover_letter} placeholder exactly once in the DOCX template.');
             }
         });
-
-        $path = $this->path($user);
-        File::ensureDirectoryExists(dirname($path), 0700);
-        File::replace($path, File::get($upload), 0600);
     }
 
-    public function pdf(User $user, string $text): string
+    public function pdf(string $path, string $text): string
     {
-        $docx = $this->withTemplate($this->path($user), function (TemplateProcessor $document) use ($text): string {
+        $docx = $this->withTemplate($path, function (TemplateProcessor $document) use ($text): string {
             $document->setValue(self::PLACEHOLDER, $text);
 
             return File::get($document->save());
@@ -65,11 +52,6 @@ class CoverLetterTemplate
         }
 
         return $pdf;
-    }
-
-    private function path(User $user): string
-    {
-        return Storage::disk('local')->path("cover-letter-templates/{$user->id}.docx");
     }
 
     private function validateDocument(string $path): void

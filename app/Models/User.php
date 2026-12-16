@@ -24,6 +24,11 @@ class User extends Authenticatable
         return $this->hasOne(SearchSettings::class);
     }
 
+    public function coverLetterTemplatePath(): string
+    {
+        return "cover-letter-templates/{$this->id}.docx";
+    }
+
     /**
      * Get the attributes that should be cast.
      *
