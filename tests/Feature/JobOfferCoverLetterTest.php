@@ -278,7 +278,7 @@ class JobOfferCoverLetterTest extends TestCase
             if (isset($permissions['webfetch'])) {
                 $this->assertStringEndsWith($offer->listing_url, $prompt);
                 $this->assertStringNotContainsString('payment APIs', $prompt);
-                $result = ['posting_language' => 'Polish', 'cover_letter_max_length' => 200];
+                $result = ['posting_language' => 'Polish', 'cover_letter_max_length' => 200, 'cover_letter_unaided' => true];
             } else {
                 $input = json_decode(str($prompt)->afterLast("\n\n")->value(), true);
                 $this->assertSame('Polish', $input['language']);
@@ -320,24 +320,26 @@ class JobOfferCoverLetterTest extends TestCase
         Queue::assertPushed(GenerateCoverLetter::class, 1);
     }
 
-    public function test_generation_continues_if_the_legacy_lookup_returns_an_unaided_rule(): void
+    public function test_a_saved_posting_language_skips_browsing_even_without_a_recorded_limit(): void
     {
         $offer = $this->offer(User::factory()->create());
         $offer->update(['evidence' => ['posting_language' => 'Polish']]);
-        $letter = $offer->coverLetters()->create(['status' => 'queued', 'agent' => CodingAgent::Codex, 'language' => 'Polish']);
+        $letter = $offer->coverLetters()->create(['status' => 'queued', 'agent' => CodingAgent::Codex]);
         $runner = $this->mock(CodingAgentRunner::class, function ($mock) {
-            $mock->shouldReceive('run')->twice()
-                ->andReturn(
-                    ['posting_language' => 'Polish', 'cover_letter_unaided' => true],
-                    ['body' => 'Dzień dobry, chętnie dołączę do zespołu.'],
-                );
+            $mock->shouldReceive('run')->once()
+                ->withArgs(function (CodingAgent $agent, string $prompt, float $deadline, bool $browse): bool {
+                    $input = json_decode(str($prompt)->afterLast("\n\n")->value(), true);
+
+                    return ! $browse && $input['language'] === 'Polish' && $input['max_characters'] === CoverLetter::MAX_LENGTH;
+                })
+                ->andReturn(['body' => 'Dzień dobry, chętnie dołączę do zespołu.']);
         });
 
         (new GenerateCoverLetter($letter->id))->handle($runner);
 
         $this->assertSame('ready', $letter->refresh()->status);
         $this->assertSame('Dzień dobry, chętnie dołączę do zespołu.', $letter->body);
-        $this->assertArrayHasKey('cover_letter_max_length', $offer->refresh()->evidence);
+        $this->assertSame('Polish', $letter->language);
     }
 
     public function test_generation_reports_an_offline_worker_and_a_missing_codex_login(): void

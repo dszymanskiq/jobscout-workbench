@@ -39,11 +39,9 @@ class GenerateCoverLetter implements ShouldQueue
         $deadline = microtime(true) + 100;
 
         try {
-            if ($letter->language === null || ! array_key_exists('cover_letter_max_length', $offer->evidence)) {
-                $this->checkPostingRequirements($runner, $letter, $offer, $deadline);
-            }
-
-            $language = $offer->evidence['posting_language'] ?? $letter->language;
+            $language = $offer->evidence['posting_language']
+                ?? $letter->language
+                ?? $this->checkPostingRequirements($runner, $letter, $offer, $deadline);
             if ($language === null) {
                 throw new CodingAgentException('The language of the original job posting could not be verified.');
             }
@@ -76,7 +74,7 @@ class GenerateCoverLetter implements ShouldQueue
             ->update($letter->fill($attributes)->getDirty());
     }
 
-    private function checkPostingRequirements(CodingAgentRunner $runner, CoverLetter $letter, JobOffer $offer, float $deadline): void
+    private function checkPostingRequirements(CodingAgentRunner $runner, CoverLetter $letter, JobOffer $offer, float $deadline): ?string
     {
         $prompt = <<<'PROMPT'
 Open only the exact public job posting URL below. Use the actual language of the original job description, regardless of the interface language.
@@ -87,13 +85,12 @@ PROMPT;
 
         $result = $runner->run($letter->agent, $prompt."\n\n".$offer->listing_url, min($deadline, microtime(true) + 40), browse: true);
         $evidence = array_filter(JobOffer::coverLetterEvidence($result));
-        if (isset($evidence['posting_language']) && ! array_key_exists('cover_letter_max_length', $offer->evidence)) {
-            $evidence['cover_letter_max_length'] ??= null;
-        }
 
         if ($evidence !== []) {
             $offer->update(['evidence' => array_replace($offer->evidence, $evidence)]);
         }
+
+        return $evidence['posting_language'] ?? null;
     }
 
     private function instructions(JobOffer $offer, string $language, int $limit, ?string $writingInstructions): string
