@@ -7,15 +7,27 @@ use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-#[Fillable(['name', 'email', 'password'])]
-#[Hidden(['password', 'remember_token'])]
+#[Fillable(['name', 'email', 'password', 'cover_letter_instructions'])]
+#[Hidden(['password', 'remember_token', 'cover_letter_instructions'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
+
+    /** @return HasOne<SearchSettings, $this> */
+    public function searchSettings(): HasOne
+    {
+        return $this->hasOne(SearchSettings::class);
+    }
+
+    public function coverLetterTemplatePath(): string
+    {
+        return "cover-letter-templates/{$this->id}.docx";
+    }
 
     /**
      * Get the attributes that should be cast.
@@ -27,6 +39,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'cover_letter_instructions' => 'encrypted',
         ];
     }
 }

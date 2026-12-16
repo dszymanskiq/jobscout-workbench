@@ -43,6 +43,20 @@ Open **Job types** to name a search. Add a **Search description** if the name ne
 
 Enter one location option per line. A vacancy must match at least one option and meet all the conditions on that line. Add one custom exclusion per row. An example rule is “Requires more than three on-site days per week.” Use **Advanced options** to configure website scope.
 
+## Search settings
+
+Open **Settings** to choose a coding agent and set the maximum number of offers per search. Each agent uses its default configuration.
+
+The Settings page checks whether the selected agent's CLI is available to the Laravel app. Its executable must be on the app's `PATH` or configured with an absolute path in `.env` using `SEARCH_CODEX_EXECUTABLE`, `SEARCH_HERMES_EXECUTABLE`, or `SEARCH_OPENCODE_EXECUTABLE`. With Sail, those paths refer to files inside the container.
+
+## Cover letter template
+
+Save optional **Writing instructions** in **Settings** to guide the cover letter text used for both copying and PDF export.
+
+In **Settings**, upload a DOCX with `${cover_letter}` once where the letter text should appear. Use the DOCX to set the page layout, typography, and any fixed text. **Download PDF preview** inserts sample text so you can check the result. Upload a new DOCX to replace the saved template.
+
+Sail runs Gotenberg for DOCX conversion. Set `GOTENBERG_URL` if Laravel runs outside Sail or uses a separate Gotenberg instance.
+
 ## Checks
 
 ```sh
