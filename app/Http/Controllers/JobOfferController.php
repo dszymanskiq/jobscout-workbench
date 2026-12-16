@@ -23,7 +23,7 @@ class JobOfferController extends Controller
         $user = $request->user();
         $filters = $request->validated();
 
-        CoverLetter::query()->whereHas('jobOffer', fn (Builder $query) => $query->forUser($user))->expireInterrupted();
+        CoverLetter::whereHas('jobOffer', fn (Builder $query) => $query->forUser($user))->expireInterrupted();
 
         $offers = JobOffer::forUser($user)->with([
             'jobType', 'latestApplicationEvent', 'latestCoverLetter:id,job_offer_id,status,error', 'savedCoverLetter:id,job_offer_id',
