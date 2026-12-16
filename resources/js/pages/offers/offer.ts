@@ -9,6 +9,10 @@ export type Offer = {
     jobType?: { id: number; name: string };
     searchRunId: number;
     sentAt?: string | null;
+    postingLanguage: string | null;
+    coverLetterVersion: string | null;
+    coverLetterStatus: 'queued' | 'running' | 'ready' | 'failed' | null;
+    coverLetterError: string | null;
     title: string;
     employer: string;
     source: string | null;
@@ -24,6 +28,10 @@ export type Offer = {
     salary: Salary | Salary[] | null;
     application: { status: string; url: string | null } | null;
 };
+
+export function isGeneratingCoverLetter(status: Offer['coverLetterStatus']) {
+    return status === 'queued' || status === 'running';
+}
 
 export const applicationStatuses: Record<string, string> = {
     interactive_button: 'Apply button on listing',

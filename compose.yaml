@@ -25,6 +25,31 @@ services:
         depends_on:
             mysql:
                 condition: service_healthy
+    queue:
+        image: 'jobscout-workbench-sail:php8.4'
+        pull_policy: never
+        init: true
+        restart: unless-stopped
+        stop_grace_period: 310s
+        command:
+            - bash
+            - -ec
+            - |
+                until php artisan migrate:status --quiet >/dev/null 2>&1; do sleep 2; done
+                exec php artisan queue:work job-searches --sleep=2 --timeout=300
+        environment:
+            WWWUSER: '${WWWUSER:-1000}'
+            LARAVEL_SAIL: 1
+            NPM_CONFIG_PREFIX: /home/sail/.local
+            PATH: /home/sail/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+        volumes:
+            - '.:/var/www/html'
+            - 'sail-agents:/home/sail'
+        networks:
+            - sail
+        depends_on:
+            laravel.test:
+                condition: service_started
     gotenberg:
         image: 'gotenberg/gotenberg:8'
         command: ['gotenberg', '--chromium-disable-routes=true']
@@ -60,4 +85,6 @@ networks:
         internal: true
 volumes:
     sail-mysql:
+        driver: local
+    sail-agents:
         driver: local

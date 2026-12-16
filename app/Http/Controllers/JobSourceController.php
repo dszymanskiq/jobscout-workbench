@@ -13,7 +13,7 @@ class JobSourceController extends Controller
 {
     public function index(): Response
     {
-        $jobSources = JobSource::query()->global()->orderBy('name')->orderBy('id')->get();
+        $jobSources = JobSource::global()->orderBy('name')->orderBy('id')->get();
 
         return Inertia::render('job-sources/Index', [
             'jobSources' => JobSourceResource::collection($jobSources)->resolve(),
@@ -27,7 +27,7 @@ class JobSourceController extends Controller
 
     public function store(SaveJobSourceRequest $request): RedirectResponse
     {
-        JobSource::query()->create($request->validated());
+        JobSource::create($request->validated());
 
         Inertia::flash('status', 'Job source added.');
 

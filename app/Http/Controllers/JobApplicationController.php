@@ -14,7 +14,7 @@ class JobApplicationController extends Controller
         $sent = $request->boolean('sent');
 
         DB::transaction(function () use ($jobOffer, $sent): void {
-            $offer = JobOffer::query()->lockForUpdate()->findOrFail($jobOffer->id);
+            $offer = JobOffer::lockForUpdate()->findOrFail($jobOffer->id);
 
             if (($offer->latestApplicationEvent?->sent ?? false) !== $sent) {
                 $offer->applicationEvents()->create(['sent' => $sent]);

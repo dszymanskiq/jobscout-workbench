@@ -79,22 +79,18 @@ dt {
     margin: 0 0 0.55rem;
 }
 
-.table-card,
-.offer-card,
-.empty-state {
-    border: 1px solid #d5dfd5;
-    border-radius: 0.75rem;
-    background: #fff;
-}
-
 .table-card {
     overflow-x: auto;
 }
 
 table {
     width: 100%;
-    min-width: 57rem;
+    min-width: 67rem;
     border-collapse: collapse;
+}
+
+.offer-error {
+    color: #9c2525;
 }
 
 th,
@@ -118,13 +114,20 @@ tbody th {
     overflow-wrap: anywhere;
 }
 
-td:last-child {
+.offer-action-cell {
+    width: 10.5rem;
+    min-width: 10.5rem;
+}
+
+.offer-action-cell :deep(.button) {
+    width: 100%;
+    padding-inline: 0.55rem;
     white-space: nowrap;
 }
 
 .application-status {
     display: inline-block;
-    margin-bottom: 0.35rem;
+    margin-top: 0.35rem;
     border-radius: 1rem;
     padding: 0.18rem 0.55rem;
     background: #edf2eb;
@@ -200,4 +203,10 @@ dd,
 
 .empty-state p {
     margin: 0 0 0.35rem;
+}
+
+.cover-letter-text {
+    margin: 0.65rem 0 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }

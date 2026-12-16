@@ -4,6 +4,8 @@ namespace App\Services\JobSearch;
 
 use App\Models\JobOffer;
 use App\Models\JobSearchRun;
+use App\Services\CodingAgentException;
+use App\Support\PostingLanguage;
 use GuzzleHttp\Psr7\Uri;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -18,17 +20,7 @@ class JobSearch
     {
         $deadline = microtime(true) + 275;
         $remaining = $run->max_results - $run->offers()->count();
-        $coverage = array_map(fn (array $source) => [
-            'name' => $source['name'],
-            'url' => $source['search_url'] ?? $source['url'],
-            'status' => 'pending',
-            'pages' => 0,
-            'reviewed' => 0,
-            'admitted' => 0,
-            'duplicates' => 0,
-            'unverified' => 0,
-            'notes' => [],
-        ], $run->sources);
+        $coverage = $run->initialCoverage();
 
         if ($remaining <= 0) {
             $this->finish($run, $coverage, 'limit_reached');
@@ -42,12 +34,12 @@ class JobSearch
             return;
         }
 
-        $knownUrls = JobOffer::query()->where('job_type_id', $run->job_type_id)
+        $knownUrls = JobOffer::where('job_type_id', $run->job_type_id)
             ->latest('id')->limit(30)->pluck('listing_url')->all();
 
         try {
             $report = $this->agent->search($run, $knownUrls, $remaining, $deadline);
-        } catch (JobSearchAgentException $exception) {
+        } catch (CodingAgentException $exception) {
             $timedOut = microtime(true) >= $deadline;
             if ($coverage !== []) {
                 $coverage[0]['status'] = 'partial';
@@ -119,6 +111,7 @@ class JobSearch
             'follow_up' => $this->text($candidate['follow_up'] ?? null, 1000),
             'published' => $this->text($candidate['published'] ?? null, 100),
             'deadline' => $this->text($candidate['deadline'] ?? null, 100),
+            'posting_language' => PostingLanguage::code($this->text($candidate['posting_language'] ?? null, 80)),
             'location' => $this->details((array) ($candidate['location'] ?? [])),
             'employment_type' => $this->details($candidate['employment_type'] ?? null),
             'salary' => $this->details($candidate['salary'] ?? null),
@@ -247,7 +240,7 @@ class JobSearch
     {
         try {
             return DB::transaction(function () use ($run, $offer): bool {
-                $locked = JobSearchRun::query()->lockForUpdate()->findOrFail($run->id);
+                $locked = JobSearchRun::lockForUpdate()->findOrFail($run->id);
 
                 if ($locked->status !== 'running' || $locked->offers()->count() >= $locked->max_results) {
                     return false;

@@ -7,17 +7,21 @@ use App\Http\Resources\JobOfferResource;
 use App\Models\JobApplicationEvent;
 use App\Models\JobOffer;
 use App\Models\JobType;
+use App\Services\QueueWorkerStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class JobOfferController extends Controller
 {
-    public function index(FilterJobOffersRequest $request): Response|RedirectResponse
+    public function index(FilterJobOffersRequest $request, QueueWorkerStatus $worker): Response|RedirectResponse
     {
         $user = $request->user();
         $filters = $request->validated();
+
+        JobOffer::forUser($user)->expireInterruptedCoverLetters();
 
         $offers = JobOffer::forUser($user)->with(['jobType', 'latestApplicationEvent'])
             ->when(isset($filters['q']), function (Builder $query) use ($filters): void {
@@ -41,12 +45,14 @@ class JobOfferController extends Controller
 
         return Inertia::render('offers/Index', [
             'offers' => JobOfferResource::collection($page),
+            'queueWorkerOnline' => fn () => $worker->online(),
+            'hasCoverLetterTemplate' => Storage::disk('local')->fileExists($user->coverLetterTemplatePath()),
             'filters' => [
                 'q' => $filters['q'] ?? '',
                 'job_type' => isset($filters['job_type']) ? (string) $filters['job_type'] : '',
                 'application' => $filters['application'] ?? '',
             ],
-            'jobTypes' => JobType::withTrashed()
+            'jobTypes' => fn () => JobType::withTrashed()
                 ->whereHas('offers', fn (Builder $query) => $query->forUser($user))
                 ->orderBy('name')->get(['id', 'name']),
         ]);
@@ -56,8 +62,11 @@ class JobOfferController extends Controller
     {
         $jobOffer->load(['jobType', 'latestApplicationEvent']);
 
+        Inertia::encryptHistory();
+
         return Inertia::render('offers/Show', [
             'offer' => JobOfferResource::make($jobOffer)->resolve(),
+            'coverLetter' => $jobOffer->cover_letter_body,
             'applicationHistory' => $jobOffer->applicationEvents()->latest('id')->get()->map(
                 fn (JobApplicationEvent $event) => [
                     'id' => $event->id,

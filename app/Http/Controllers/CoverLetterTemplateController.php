@@ -3,10 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\SaveCoverLetterTemplateRequest;
+use App\Http\Responses\CoverLetterPdfResponse;
 use App\Services\CoverLetterTemplate;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
@@ -26,7 +26,7 @@ class CoverLetterTemplateController extends Controller
         return to_route('settings.edit');
     }
 
-    public function preview(Request $request, CoverLetterTemplate $template): Response|RedirectResponse
+    public function preview(Request $request, CoverLetterTemplate $template): CoverLetterPdfResponse|RedirectResponse
     {
         $disk = Storage::disk('local');
         $path = $request->user()->coverLetterTemplatePath();
@@ -41,10 +41,6 @@ class CoverLetterTemplateController extends Controller
             return to_route('settings.edit');
         }
 
-        return response($pdf, 200, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'attachment; filename="cover-letter-preview.pdf"',
-            'Cache-Control' => 'private, no-store',
-        ]);
+        return new CoverLetterPdfResponse($pdf, 'cover-letter-preview.pdf');
     }
 }

@@ -32,6 +32,7 @@ class JobSearchTest extends TestCase
         JobSource::create(['name' => 'Disabled', 'url' => 'https://disabled.example/jobs', 'enabled' => false]);
         $development->sources()->create(['name' => 'Development source', 'url' => 'https://dev.example/jobs']);
         $writing->sources()->create(['name' => 'Writing source', 'url' => 'https://writing.example/jobs']);
+        $this->fakeQueueWorker(CodingAgent::Codex, CodingAgent::Hermes);
 
         $this->post(route('job-types.search-runs.store', $development))->assertRedirectToRoute('login');
         $this->actingAs($owner)->post(route('job-types.search-runs.store', $development))->assertRedirectToRoute('home');
@@ -49,6 +50,25 @@ class JobSearchTest extends TestCase
         $this->assertDatabaseCount('jobs', 2);
     }
 
+    public function test_a_search_is_rejected_if_the_worker_or_agent_is_unavailable(): void
+    {
+        $owner = User::factory()->create();
+        $owner->searchSettings()->create(['agent' => CodingAgent::Hermes]);
+        $type = JobType::create(['name' => 'Development']);
+        JobSource::create(['name' => 'Job source', 'url' => 'https://board.example/jobs']);
+        $url = route('job-types.search-runs.store', $type);
+
+        $this->actingAs($owner)->post($url)->assertSessionHasErrors([
+            'search' => 'Queue worker unavailable. Start the JobScout worker and try again.',
+        ]);
+        $this->fakeQueueWorker(CodingAgent::Codex);
+        $this->post($url)->assertSessionHasErrors([
+            'search' => 'Install Hermes on the queue worker or choose another agent in Settings.',
+        ]);
+        $this->assertDatabaseCount('job_search_runs', 0);
+        $this->assertDatabaseCount('jobs', 0);
+    }
+
     public function test_agent_offers_are_normalized_deduplicated_and_saved_up_to_the_cap(): void
     {
         $run = $this->runFor(JobType::create(['name' => 'Development']), 2);
@@ -60,6 +80,7 @@ class JobSearchTest extends TestCase
             'description' => '<p>Build Laravel&nbsp;applications.</p><p>Maintain APIs &amp; integrations.<br>Review code.</p>',
             'fit' => '<b>Laravel duties fit.</b>',
             'follow_up' => '<b>Confirm office frequency.</b>',
+            'posting_language' => '<b>PL</b>',
             'salary' => ['currency' => '<b>PLN</b>', 'value' => ['minValue' => 100, 'unitText' => '<i>HOUR</i>']],
             'application' => ['status' => 'unverified', 'url' => 'ftp://board.example/apply'],
         ];
@@ -89,6 +110,7 @@ class JobSearchTest extends TestCase
         $this->assertSame('Build Laravel applications. Maintain APIs & integrations. Review code.', $offer->evidence['description']);
         $this->assertSame('Laravel duties fit.', $offer->evidence['fit']);
         $this->assertSame('Confirm office frequency.', $offer->evidence['follow_up']);
+        $this->assertSame('pl', $offer->evidence['posting_language']);
         $this->assertSame('PLN', $offer->evidence['salary']['currency']);
         $this->assertSame(100, $offer->evidence['salary']['value']['minValue']);
         $this->assertSame('HOUR', $offer->evidence['salary']['value']['unitText']);
@@ -139,7 +161,7 @@ class JobSearchTest extends TestCase
         config(['search.executables.codex' => PHP_BINARY]);
         Process::fake(fn () => Process::result(errorOutput: 'Private CLI output', exitCode: 1));
 
-        (new RunJobSearch($run->id))->handle(new JobSearch(new JobSearchAgent));
+        (new RunJobSearch($run->id))->handle(new JobSearch(app(JobSearchAgent::class)));
 
         $this->assertSame('agent_failure', $run->refresh()->finish_reason);
         $this->assertStringContainsString('Codex could not complete its task', $run->coverage[0]['notes'][0]);

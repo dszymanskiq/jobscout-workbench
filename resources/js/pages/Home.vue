@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { Head, Link, router, usePage, usePoll } from '@inertiajs/vue3';
-import { computed, reactive, watch } from 'vue';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import { computed, reactive } from 'vue';
 import PanelLayout from '../components/PanelLayout.vue';
+import { usePollWhile } from '../composables/usePollWhile';
 import { resultLabel } from './job-search-runs/status';
 
 type FinishedRun = {
@@ -32,9 +33,7 @@ const page = usePage();
 const submitting = reactive(new Set<number>());
 const searchError = computed(() => page.props.errors.search);
 const hasActiveRun = computed(() => props.jobTypes.some((type) => type.activeRun));
-const { start, stop } = usePoll(2000, { only: ['jobTypes'] }, { autoStart: false });
-
-watch(hasActiveRun, (active) => active ? start() : stop(), { immediate: true });
+usePollWhile(hasActiveRun, ['jobTypes']);
 
 const timeFormat = computed(() => new Intl.DateTimeFormat(undefined, {
     dateStyle: 'medium',
@@ -65,7 +64,7 @@ function runSearch(id: number) {
                 {{ searchError }}
             </p>
 
-            <div class="table-card" role="region" aria-label="Job search results" tabindex="0">
+            <div class="panel-card table-card" role="region" aria-label="Job search results" tabindex="0">
                 <table aria-label="Offers found by job type">
                     <thead>
                         <tr>

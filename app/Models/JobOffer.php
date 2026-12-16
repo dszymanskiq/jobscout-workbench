@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Support\PostingLanguage;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -14,9 +16,14 @@ use Illuminate\Support\Facades\Date;
 #[Fillable([
     'job_type_id', 'title', 'employer', 'listing_url', 'url_hash',
     'evidence', 'admitted_at',
+    'cover_letter_body', 'cover_letter_version', 'cover_letter_attempt',
+    'cover_letter_status', 'cover_letter_error', 'cover_letter_started_at',
 ])]
+#[Hidden(['cover_letter_body', 'cover_letter_attempt'])]
 class JobOffer extends Model
 {
+    public const COVER_LETTER_TIMEOUT = 120;
+
     public $timestamps = false;
 
     public function jobType(): BelongsTo
@@ -39,6 +46,23 @@ class JobOffer extends Model
         return $this->applicationEvents()->one()->latestOfMany();
     }
 
+    public function postingLanguage(): ?string
+    {
+        return PostingLanguage::code($this->evidence['posting_language'] ?? null);
+    }
+
+    #[Scope]
+    protected function expireInterruptedCoverLetters(Builder $query): int
+    {
+        return $query->where('cover_letter_status', 'running')
+            ->where('cover_letter_started_at', '<=', now()->subSeconds(self::COVER_LETTER_TIMEOUT + 15))
+            ->update([
+                'cover_letter_status' => 'failed',
+                'cover_letter_error' => 'Cover letter generation was interrupted. Try generating it again.',
+                'cover_letter_attempt' => null,
+            ]);
+    }
+
     #[Scope]
     protected function forUser(Builder $query, User $user): void
     {
@@ -59,6 +83,8 @@ class JobOffer extends Model
         return [
             'evidence' => 'array',
             'admitted_at' => 'datetime',
+            'cover_letter_body' => 'encrypted',
+            'cover_letter_started_at' => 'datetime',
         ];
     }
 }

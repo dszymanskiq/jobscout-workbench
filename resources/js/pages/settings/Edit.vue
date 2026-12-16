@@ -12,6 +12,7 @@ type Agent = {
 const props = defineProps<{
     settings: { agent: Agent['value'] | null; max_results: number };
     agents: Agent[];
+    queueWorkerOnline: boolean;
     coverLetterInstructions: string | null;
     hasTemplate: boolean;
 }>();
@@ -66,8 +67,9 @@ function uploadTemplate() {
                             </select>
                         </div>
                         <small id="agent-status" class="hint" aria-live="polite">
-                            <template v-if="selectedAgent?.installed">CLI found on the app server.</template>
-                            <template v-else-if="selectedAgent">{{ selectedAgent.label }} CLI is unavailable on the app server.</template>
+                            <template v-if="!queueWorkerOnline">Queue worker unavailable.</template>
+                            <template v-else-if="selectedAgent?.installed">{{ selectedAgent.label }} CLI is installed on the queue worker.</template>
+                            <template v-else-if="selectedAgent">Install {{ selectedAgent.label }} on the queue worker.</template>
                         </small>
                         <small v-if="form.errors.agent" id="agent-error" class="field-error">{{ form.errors.agent }}</small>
                     </div>

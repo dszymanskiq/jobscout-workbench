@@ -104,6 +104,12 @@ body {
     box-sizing: border-box;
 }
 
+.panel-card {
+    border: 1px solid #d5dfd5;
+    border-radius: 0.75rem;
+    background: #fff;
+}
+
 .button:disabled {
     cursor: wait;
     opacity: 0.7;

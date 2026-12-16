@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { Head, Link, usePoll } from '@inertiajs/vue3';
-import { computed, watch } from 'vue';
+import { Head, Link } from '@inertiajs/vue3';
+import { computed } from 'vue';
 import PanelLayout from '../../components/PanelLayout.vue';
+import { usePollWhile } from '../../composables/usePollWhile';
 import { applicationStatuses, employmentLabel, locationLabel, salaryLabels, webLink, type Offer } from '../offers/offer';
 import { resultLabel } from './status';
 
@@ -21,6 +22,7 @@ type Coverage = {
 const props = defineProps<{
     appName: string;
     timezone: string;
+    queueWorkerOnline: boolean;
     run: {
         id: number;
         agent: string;
@@ -48,8 +50,7 @@ const props = defineProps<{
 }>();
 
 const isActive = computed(() => ['queued', 'running'].includes(props.run.status));
-const { start, stop } = usePoll(2000, { only: ['run', 'offers'] }, { autoStart: false });
-watch(isActive, (active) => active ? start() : stop(), { immediate: true });
+usePollWhile(isActive, ['run', 'offers', 'queueWorkerOnline']);
 
 const timeFormat = computed(() => new Intl.DateTimeFormat(undefined, {
     dateStyle: 'medium',
@@ -101,7 +102,7 @@ function coverageLabel(status: string) {
                     <h1>{{ run.profile.name }}</h1>
                 </div>
                 <span class="status-pill" :class="{ 'status-failed': run.status === 'failed' }">
-                    {{ resultLabel(run) }}
+                    {{ isActive && !queueWorkerOnline ? 'Queue worker unavailable' : resultLabel(run) }}
                 </span>
             </header>
 

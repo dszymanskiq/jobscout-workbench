@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import { computed, watch } from 'vue';
 import PanelLayout from '../../components/PanelLayout.vue';
+import { usePollWhile } from '../../composables/usePollWhile';
 import ApplicationAction from './ApplicationAction.vue';
-import { employmentLabel, locationLabel, salaryLabels, webLink, type Offer } from './offer';
+import CoverLetterRow from './CoverLetterRow.vue';
+import { employmentLabel, isGeneratingCoverLetter, locationLabel, salaryLabels, webLink, type Offer } from './offer';
 
 type Filters = { q: string; job_type: string; application: string };
 
@@ -16,9 +18,14 @@ const props = defineProps<{
     };
     filters: Filters;
     jobTypes: { id: number; name: string }[];
+    hasCoverLetterTemplate: boolean;
+    queueWorkerOnline: boolean;
 }>();
 
 const form = useForm({ ...props.filters });
+const page = usePage();
+const hasPendingLetters = computed(() => props.offers.data.some((offer) => isGeneratingCoverLetter(offer.coverLetterStatus)));
+usePollWhile(hasPendingLetters, ['offers', 'queueWorkerOnline']);
 
 watch(() => props.filters, (filters) => form.defaults(filters).reset());
 
@@ -64,9 +71,11 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                 <Link v-if="filters.q || filters.job_type || filters.application" href="/offers">Clear filters</Link>
             </form>
 
+            <p v-if="typeof page.flash.cover_letter_error === 'string'" class="offer-error" role="alert">{{ page.flash.cover_letter_error }}</p>
+
             <template v-if="offers.data.length">
                 <p class="muted results-count" role="status">Showing {{ offers.meta.from }}–{{ offers.meta.to }} of {{ offers.meta.total }}</p>
-                <div class="table-card" role="region" aria-label="Offers table" tabindex="0">
+                <div class="panel-card table-card" role="region" aria-label="Offers table" tabindex="0">
                     <table>
                         <thead>
                             <tr>
@@ -77,6 +86,7 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                                 <th scope="col">Found / deadline</th>
                                 <th scope="col">Links</th>
                                 <th scope="col">Application</th>
+                                <th scope="col">Cover letter</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -102,11 +112,16 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                                         target="_blank" rel="noopener noreferrer"
                                     >Apply</a>
                                 </td>
-                                <td>
+                                <td class="offer-action-cell">
+                                    <ApplicationAction :offer-id="offer.id" :sent="Boolean(offer.sentAt)" />
                                     <span class="application-status" :class="{ 'is-sent': offer.sentAt }" aria-live="polite">
                                         {{ offer.sentAt ? 'Sent' : 'Not sent' }}
                                     </span>
-                                    <ApplicationAction :offer-id="offer.id" :sent="Boolean(offer.sentAt)" />
+                                </td>
+                                <td class="offer-action-cell">
+                                    <CoverLetterRow
+                                        :offer="offer" :has-template="hasCoverLetterTemplate" :worker-online="queueWorkerOnline"
+                                    />
                                 </td>
                             </tr>
                         </tbody>
@@ -120,7 +135,7 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                 </nav>
             </template>
 
-            <div v-else class="empty-state" role="status">
+            <div v-else class="panel-card empty-state" role="status">
                 <p v-if="filters.q || filters.job_type || filters.application">No offers match these filters.</p>
                 <template v-else>
                     <p>No offers saved yet.</p>
