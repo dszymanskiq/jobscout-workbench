@@ -47,6 +47,8 @@ class HomePageTest extends TestCase
                 ->where('jobTypes.0.allTime', 0)
                 ->where('jobTypes.0.today', 0)
                 ->where('jobTypes.0.lastSearch', null)
+                ->missing('jobTypes.0.criteria')
+                ->missing('jobTypes.0.sources')
                 ->where('jobTypes.1.id', $first->id));
     }
 }

@@ -19,7 +19,7 @@ const props = defineProps<{
     jobTypes: {
         id: number;
         name: string;
-        deleted: boolean;
+        deleted_at: string | null;
         allTime: number;
         today: number;
         activeRun: 'queued' | 'running' | null;
@@ -80,7 +80,7 @@ function runSearch(id: number) {
                         <tr v-for="jobType in jobTypes" :key="jobType.id">
                             <th scope="row" class="job-type">
                                 {{ jobType.name }}
-                                <small v-if="jobType.deleted" class="run-time">Deleted</small>
+                                <small v-if="jobType.deleted_at" class="run-time">Deleted</small>
                             </th>
                             <td class="count">{{ jobType.allTime }}</td>
                             <td class="count">{{ jobType.today }}</td>
@@ -112,7 +112,7 @@ function runSearch(id: number) {
                                 <button
                                     type="button" class="button button-primary run-button"
                                     :class="{ 'run-active': jobType.activeRun || submitting.has(jobType.id) }"
-                                    :disabled="jobType.deleted || !!jobType.activeRun || submitting.has(jobType.id)"
+                                    :disabled="jobType.deleted_at !== null || !!jobType.activeRun || submitting.has(jobType.id)"
                                     :aria-label="`Run search for ${jobType.name}`"
                                     @click="runSearch(jobType.id)"
                                 >

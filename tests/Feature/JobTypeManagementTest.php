@@ -92,6 +92,8 @@ class JobTypeManagementTest extends TestCase
             ])
             ->where('jobType.location_rules', 'Remote from Poland')
             ->missing('jobType.sort_order')
+            ->missing('jobType.allTime')
+            ->missing('jobType.lastSearch')
             ->has('jobType.sources', 2)
             ->where('jobType.sources.0.enabled', true)
             ->missing('jobType.sources.0.job_type_id'));

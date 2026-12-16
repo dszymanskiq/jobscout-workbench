@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Resources\DashboardJobTypeResource;
+use App\Http\Resources\JobTypeResource;
 use App\Models\JobType;
 use Illuminate\Support\Facades\Date;
 use Inertia\Inertia;
@@ -18,6 +18,7 @@ class DashboardController extends Controller
         $jobTypes = JobType::withTrashed()
             ->where(fn ($query) => $query->whereNull('deleted_at')->orWhereHas('searchRuns'))
             ->inDisplayOrder()
+            ->select('id', 'name', 'deleted_at')
             ->with(['activeRun', 'lastFinishedRun' => fn ($query) => $query->withCount('offers')])
             ->withCount(['offers', 'offers as today_count' => fn ($query) => $query
                 ->where('admitted_at', '>=', $today->copy()->utc())
@@ -25,7 +26,7 @@ class DashboardController extends Controller
             ->get();
 
         return Inertia::render('Home', [
-            'jobTypes' => DashboardJobTypeResource::collection($jobTypes)->resolve(),
+            'jobTypes' => JobTypeResource::collection($jobTypes)->resolve(),
             'reportingTimezone' => $timezone,
         ]);
     }
