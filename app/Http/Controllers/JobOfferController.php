@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\FilterJobOffersRequest;
+use App\Http\Requests\UpdateJobOfferReviewRequest;
 use App\Http\Resources\JobOfferResource;
 use App\Models\JobApplicationEvent;
 use App\Models\JobOffer;
@@ -75,5 +76,12 @@ class JobOfferController extends Controller
                 ],
             ),
         ]);
+    }
+
+    public function updateReview(UpdateJobOfferReviewRequest $request, JobOffer $jobOffer): RedirectResponse
+    {
+        $jobOffer->update($request->validated());
+
+        return back(fallback: route('job-offers.show', $jobOffer));
     }
 }

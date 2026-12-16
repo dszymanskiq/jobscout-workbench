@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\JobOfferReviewStatus;
 use App\Support\PostingLanguage;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -15,7 +16,7 @@ use Illuminate\Support\Facades\Date;
 
 #[Fillable([
     'job_type_id', 'title', 'employer', 'listing_url', 'url_hash',
-    'evidence', 'admitted_at',
+    'evidence', 'admitted_at', 'review_status',
     'cover_letter_body', 'cover_letter_version', 'cover_letter_attempt',
     'cover_letter_status', 'cover_letter_error', 'cover_letter_started_at',
 ])]
@@ -83,6 +84,7 @@ class JobOffer extends Model
         return [
             'evidence' => 'array',
             'admitted_at' => 'datetime',
+            'review_status' => JobOfferReviewStatus::class,
             'cover_letter_body' => 'encrypted',
             'cover_letter_started_at' => 'datetime',
         ];

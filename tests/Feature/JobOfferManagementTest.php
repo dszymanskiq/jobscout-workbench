@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\CodingAgent;
+use App\Enums\JobOfferReviewStatus;
 use App\Models\JobOffer;
 use App\Models\JobType;
 use App\Models\User;
@@ -60,6 +61,30 @@ class JobOfferManagementTest extends TestCase
         $this->patchJson(route('job-offers.application.update', $offer), ['sent' => 'yes'])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('sent');
+        $this->assertDatabaseCount('job_application_events', 0);
+    }
+
+    public function test_an_owner_can_skip_an_offer_and_undo_the_decision(): void
+    {
+        $owner = User::factory()->create();
+        $offer = $this->offerFor($owner, JobType::create(['name' => 'Development']), 'Engineer');
+        $index = route('job-offers.index');
+        $review = route('job-offers.review.update', $offer);
+        $show = route('job-offers.show', $offer);
+
+        $this->actingAs(User::factory()->create())
+            ->patch($review, ['review_status' => 'skipped'])->assertForbidden();
+
+        $this->actingAs($owner)->patchJson($review, ['review_status' => 'invalid'])
+            ->assertUnprocessable()->assertJsonValidationErrors('review_status');
+        $this->assertSame(JobOfferReviewStatus::Incoming, $offer->refresh()->review_status);
+
+        $this->from($index)->patch($review, ['review_status' => 'skipped'])->assertRedirect($index);
+        $this->get($index)->assertInertia(fn (Assert $page) => $page->where('offers.data.0.reviewStatus', 'skipped'));
+        $this->get($show)->assertInertia(fn (Assert $page) => $page->where('offer.reviewStatus', 'skipped'));
+
+        $this->from($show)->patch($review, ['review_status' => 'incoming'])->assertRedirect($show);
+        $this->assertSame(JobOfferReviewStatus::Incoming, $offer->refresh()->review_status);
         $this->assertDatabaseCount('job_application_events', 0);
     }
 

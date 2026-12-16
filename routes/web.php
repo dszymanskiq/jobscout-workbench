@@ -32,6 +32,8 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/offers/{jobOffer}', [JobOfferController::class, 'show'])
         ->middleware(SetCacheHeaders::using(['private', 'no_store']))
         ->can('view', 'jobOffer')->name('job-offers.show');
+    Route::patch('/offers/{jobOffer}/review', [JobOfferController::class, 'updateReview'])
+        ->can('update', 'jobOffer')->name('job-offers.review.update');
     Route::patch('/offers/{jobOffer}/application', [JobApplicationController::class, 'update'])
         ->can('update', 'jobOffer')->name('job-offers.application.update');
     Route::post('/offers/{jobOffer}/cover-letter/generate', [JobOfferCoverLetterController::class, 'generate'])

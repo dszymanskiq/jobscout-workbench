@@ -8,6 +8,7 @@ export type Offer = {
     id: number;
     jobType?: { id: number; name: string };
     searchRunId: number;
+    reviewStatus: 'incoming' | 'skipped';
     sentAt?: string | null;
     postingLanguage: string | null;
     coverLetterVersion: string | null;
