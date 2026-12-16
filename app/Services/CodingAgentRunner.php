@@ -25,33 +25,25 @@ class CodingAgentRunner
             ?? throw new CodingAgentException("{$agent->name} is unavailable on the worker.");
 
         $directory = sys_get_temp_dir().'/jobscout-agent-'.Str::random(24);
+        $resultPath = $directory.'/result.json';
         File::makeDirectory($directory, 0700);
 
         try {
-            [$command, $input, $environment] = match ($agent) {
-                CodingAgent::Codex => [[
-                    $executable,
+            $arguments = match ($agent) {
+                CodingAgent::Codex => [
                     ...($browse ? ['exec', '--dangerously-bypass-approvals-and-sandbox'] : ['--ask-for-approval', 'never', 'exec', '--sandbox', 'read-only']),
                     '--skip-git-repo-check', '--ephemeral', '--ignore-rules',
                     '--disable', 'shell_tool', '--disable', 'unified_exec',
                     '--disable', 'apps', '--disable', 'plugins', '--disable', 'multi_agent',
                     '-c', 'skills.config=[]',
                     ...($browse ? $this->codexBrowserOptions() : ['-c', 'web_search="disabled"', '-c', 'mcp_servers={}']),
-                    '--output-last-message', $directory.'/result.json', '-',
-                ], $prompt, []],
-                CodingAgent::Hermes => [[
-                    $executable, 'chat', '--ignore-rules', '--toolsets', $browse ? 'browser' : 'todo',
+                    '--output-last-message', $resultPath, '-',
+                ],
+                CodingAgent::Hermes => [
+                    'chat', '--ignore-rules', '--toolsets', $browse ? 'browser' : 'todo',
                     '--quiet', '--oneshot', '--query-file', '-',
-                ], $prompt, []],
-                CodingAgent::OpenCode => [[
-                    $executable, 'run', '--auto', '--dir', $directory, '--format', 'json',
-                ], $prompt, [
-                    'OPENCODE_CONFIG_CONTENT' => json_encode([
-                        'permission' => $browse ? ['*' => 'deny', 'webfetch' => 'allow'] : ['*' => 'deny'],
-                        'share' => 'disabled',
-                    ], JSON_THROW_ON_ERROR),
-                    'OPENCODE_DISABLE_PROJECT_CONFIG' => '1',
-                ]],
+                ],
+                CodingAgent::OpenCode => ['run', '--auto', '--dir', $directory, '--format', 'json'],
             };
 
             $seconds = (int) ceil($deadline - microtime(true));
@@ -59,12 +51,23 @@ class CodingAgentRunner
                 throw new CodingAgentException('The task time budget was reached.');
             }
 
+            $environment = $this->isolatedEnvironment();
+            if ($agent === CodingAgent::OpenCode) {
+                $environment = [
+                    'OPENCODE_CONFIG_CONTENT' => json_encode([
+                        'permission' => $browse ? ['*' => 'deny', 'webfetch' => 'allow'] : ['*' => 'deny'],
+                        'share' => 'disabled',
+                    ], JSON_THROW_ON_ERROR),
+                    'OPENCODE_DISABLE_PROJECT_CONFIG' => '1',
+                ] + $environment;
+            }
+
             try {
                 $process = Process::path($directory)
-                    ->env($environment + $this->isolatedEnvironment())
-                    ->input($input)
+                    ->env($environment)
+                    ->input($prompt)
                     ->timeout($seconds)
-                    ->run($command);
+                    ->run([$executable, ...$arguments]);
             } catch (ProcessTimedOutException $exception) {
                 throw new CodingAgentException("{$agent->name} exceeded the time budget.", previous: $exception);
             } catch (ProcessRuntimeException $exception) {
@@ -82,7 +85,7 @@ class CodingAgentRunner
             }
 
             $output = match ($agent) {
-                CodingAgent::Codex => is_file($directory.'/result.json') ? File::get($directory.'/result.json') : '',
+                CodingAgent::Codex => is_file($resultPath) ? File::get($resultPath) : '',
                 CodingAgent::Hermes => $process->output(),
                 CodingAgent::OpenCode => $this->openCodeText($process->output()),
             };
