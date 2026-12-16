@@ -48,7 +48,7 @@ class JobSearchAgent
                     $executable, '--ignore-rules', '--toolsets', 'browser', '--oneshot', $prompt,
                 ], null, []],
                 CodingAgent::OpenCode => [[
-                    $executable, 'run', '--dir', $directory, '--format', 'json', '--', $prompt,
+                    $executable, 'run', '--auto', '--dir', $directory, '--format', 'json', '--', $prompt,
                 ], null, [
                     'OPENCODE_CONFIG_CONTENT' => '{"permission":{"*":"deny","webfetch":"allow"},"share":"disabled"}',
                     'OPENCODE_DISABLE_PROJECT_CONFIG' => '1',

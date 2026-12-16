@@ -63,8 +63,9 @@ class JobSearchAgentTest extends TestCase
                 return $output;
             }
 
+            $this->assertSame([PHP_BINARY, 'run', '--auto'], array_slice($process->command, 0, 3));
             $config = json_decode($process->environment['OPENCODE_CONFIG_CONTENT'], true);
-            $this->assertSame('allow', $config['permission']['webfetch']);
+            $this->assertSame(['*' => 'deny', 'webfetch' => 'allow'], $config['permission']);
 
             return json_encode(['type' => 'text', 'part' => ['text' => $output]]);
         });
