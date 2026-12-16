@@ -26,7 +26,6 @@ class JobSearchRunController extends Controller
             'offers' => fn () => JobSearchOfferResource::collection(
                 $jobSearchRun->offers()->orderBy('id')->paginate(15),
             ),
-            'reportingTimezone' => config('search.reporting_timezone'),
         ]);
     }
 
