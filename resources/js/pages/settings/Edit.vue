@@ -127,7 +127,7 @@ function uploadTemplate() {
                             <small v-if="template.errors.template" id="template-error" class="field-error" role="alert">{{ template.errors.template }}</small>
                         </div>
                         <footer class="actions">
-                            <button class="button" type="submit" :disabled="template.processing">
+                            <button class="button button-primary" type="submit" :disabled="template.processing">
                                 {{ template.processing ? 'Uploading…' : hasTemplate ? 'Replace template' : 'Save template' }}
                             </button>
                             <a v-if="hasTemplate" class="button" href="/settings/cover-letter-template/preview">Download PDF preview</a>
