@@ -31,6 +31,7 @@ const props = defineProps<{
 
 const form = useForm({ ...props.filters });
 const page = usePage();
+const hasFilters = computed(() => Boolean(props.filters.q || props.filters.job_type || props.filters.application || props.filters.review_status));
 const hasPendingLetters = computed(() => props.offers.data.some((offer) => isGeneratingCoverLetter(offer.coverLetterStatus)));
 usePollWhile(hasPendingLetters, ['offers', 'queueWorkerOnline']);
 
@@ -87,7 +88,7 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                     </select>
                 </div>
                 <button class="button button-primary" type="submit" :disabled="form.processing">Filter</button>
-                <Link v-if="filters.q || filters.job_type || filters.application || filters.review_status" href="/offers">Clear filters</Link>
+                <Link v-if="hasFilters" href="/offers">Clear filters</Link>
             </form>
 
             <p v-if="typeof page.flash.cover_letter_error === 'string'" class="offer-error" role="alert">{{ page.flash.cover_letter_error }}</p>
@@ -165,7 +166,7 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
             </template>
 
             <div v-else class="panel-card empty-state" role="status">
-                <p v-if="filters.q || filters.job_type || filters.application">No offers match these filters.</p>
+                <p v-if="hasFilters">No offers match these filters.</p>
                 <template v-else>
                     <p>No offers saved yet.</p>
                     <Link href="/">Run a job search from the dashboard</Link>
