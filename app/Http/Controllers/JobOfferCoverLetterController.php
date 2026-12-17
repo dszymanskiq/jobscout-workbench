@@ -24,7 +24,8 @@ class JobOfferCoverLetterController extends Controller
 
     public function generate(GenerateCoverLetterRequest $request, JobOffer $jobOffer, QueueWorkerStatus $worker): RedirectResponse
     {
-        $agent = $request->user()->searchSettings()->first()?->agent;
+        $settings = $request->user()->searchSettings()->first();
+        $agent = $settings?->agent;
 
         $error = $agent === null
             ? 'Choose a coding agent in Settings to generate a letter.'
@@ -34,7 +35,7 @@ class JobOfferCoverLetterController extends Controller
             throw ValidationException::withMessages(['coverLetter' => $error]);
         }
 
-        DB::transaction(function () use ($agent, $jobOffer, $request): void {
+        DB::transaction(function () use ($agent, $settings, $jobOffer, $request): void {
             JobOffer::whereKey($jobOffer->id)->expireInterruptedCoverLetters();
             $offer = JobOffer::lockForUpdate()->findOrFail($jobOffer->id);
             if (in_array($offer->cover_letter_status, ['queued', 'running'], true)) {
@@ -56,7 +57,7 @@ class JobOfferCoverLetterController extends Controller
                 'cover_letter_error' => null,
                 'cover_letter_started_at' => null,
             ]);
-            GenerateCoverLetter::dispatch($offer->id, $attempt, $agent);
+            GenerateCoverLetter::dispatch($offer->id, $attempt, $agent, $settings->agent_model);
         }, attempts: 3);
 
         return back(fallback: route('job-offers.index'));

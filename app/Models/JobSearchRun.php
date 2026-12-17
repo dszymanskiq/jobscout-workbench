@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
-    'user_id', 'agent', 'max_results', 'profile', 'sources',
+    'user_id', 'agent', 'agent_model', 'max_results', 'profile', 'sources',
     'status', 'finish_reason', 'coverage', 'started_at', 'finished_at',
 ])]
 class JobSearchRun extends Model

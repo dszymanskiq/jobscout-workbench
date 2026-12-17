@@ -19,7 +19,7 @@ class CodingAgentRunner
         return $path && is_file($path) && is_executable($path) ? $path : null;
     }
 
-    public function run(CodingAgent $agent, string $prompt, float $deadline, bool $browse): array
+    public function run(CodingAgent $agent, string $prompt, float $deadline, bool $browse, ?string $model = null): array
     {
         $executable = $this->executable($agent)
             ?? throw new CodingAgentException("{$agent->name} is unavailable on the worker.");
@@ -29,6 +29,7 @@ class CodingAgentRunner
         File::makeDirectory($directory, 0700);
 
         try {
+            $modelOption = $model === null ? [] : ['--model', $model];
             $arguments = match ($agent) {
                 CodingAgent::Codex => [
                     ...($browse ? ['exec', '--dangerously-bypass-approvals-and-sandbox'] : ['--ask-for-approval', 'never', 'exec', '--sandbox', 'read-only']),
@@ -37,13 +38,13 @@ class CodingAgentRunner
                     '--disable', 'apps', '--disable', 'plugins', '--disable', 'multi_agent',
                     '-c', 'skills.config=[]',
                     ...($browse ? $this->codexBrowserOptions() : ['-c', 'web_search="disabled"', '-c', 'mcp_servers={}']),
-                    '--output-last-message', $resultPath, '-',
+                    '--output-last-message', $resultPath, ...$modelOption, '-',
                 ],
                 CodingAgent::Hermes => [
                     'chat', '--ignore-rules', '--toolsets', $browse ? 'browser' : 'todo',
-                    '--quiet', '--oneshot', '--query-file', '-',
+                    ...$modelOption, '--quiet', '--oneshot', '--query-file', '-',
                 ],
-                CodingAgent::OpenCode => ['run', '--auto', '--dir', $directory, '--format', 'json'],
+                CodingAgent::OpenCode => ['run', '--auto', '--dir', $directory, '--format', 'json', ...$modelOption],
             };
 
             $seconds = (int) ceil($deadline - microtime(true));
@@ -128,7 +129,7 @@ class CodingAgentRunner
         return $text;
     }
 
-    private function isolatedEnvironment(): array
+    public function isolatedEnvironment(): array
     {
         $allowed = [
             'HOME', 'USER', 'LOGNAME', 'SHELL', 'PATH', 'LANG', 'LC_ALL', 'TMPDIR', 'TMP', 'TEMP',

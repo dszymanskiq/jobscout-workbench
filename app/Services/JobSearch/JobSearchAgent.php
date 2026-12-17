@@ -23,7 +23,7 @@ class JobSearchAgent
             throw new CodingAgentException('The search instructions exceed the agent input limit. Shorten the job type’s search description or exclusions.');
         }
 
-        $result = $this->runner->run($run->agent, $prompt, $deadline, browse: true);
+        $result = $this->runner->run($run->agent, $prompt, $deadline, browse: true, model: $run->agent_model);
         if (! is_array($result['offers'] ?? null) || ! array_is_list($result['offers'])) {
             throw new CodingAgentException("{$run->agent->name} did not return a readable search result.");
         }

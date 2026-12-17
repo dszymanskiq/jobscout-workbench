@@ -51,7 +51,9 @@ Enter one location option per line. A vacancy must match at least one option and
 
 ## Search settings
 
-Open **Settings** to choose a coding agent and set the maximum number of offers per search. Each agent uses its default configuration.
+Open **Settings** to choose a coding agent and set the maximum number of offers per search. Selecting an installed agent automatically loads its model list from the queue worker if there is no cached list. Settings requests each list at most once per visit and reuses it when you switch back. **Agent default** uses the agent’s configured model. A selected model overrides it for new searches and cover letters using the agent’s default profile. Search Details shows the override saved for that run.
+
+Model discovery uses Codex App Server, Hermes ACP, and the OpenCode `models` command. Use agent versions that support those commands if you want to choose a model.
 
 ## Run job searches
 

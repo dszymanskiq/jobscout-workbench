@@ -12,6 +12,7 @@ class JobSearchRunResource extends JsonResource
         return [
             'id' => $this->id,
             'agent' => $this->agent->name,
+            'model' => $this->agent_model,
             'status' => $this->status,
             'reason' => $this->finish_reason,
             'cap' => $this->max_results,

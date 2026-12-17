@@ -25,7 +25,7 @@ class JobSearchTest extends TestCase
     public function test_one_job_is_enqueued_for_each_type_and_the_run_snapshots_its_configuration(): void
     {
         $owner = User::factory()->create();
-        $settings = $owner->searchSettings()->create(['agent' => CodingAgent::Codex, 'max_results' => 3]);
+        $settings = $owner->searchSettings()->create(['agent' => CodingAgent::Codex, 'agent_model' => 'codex-example', 'max_results' => 3]);
         $development = JobType::create(['name' => 'Development', 'exclusions' => ['Office only']]);
         $writing = JobType::create(['name' => 'Technical writing']);
         JobSource::create(['name' => 'Global', 'url' => 'https://board.example/jobs']);
@@ -36,17 +36,19 @@ class JobSearchTest extends TestCase
 
         $this->post(route('job-types.search-runs.store', $development))->assertRedirectToRoute('login');
         $this->actingAs($owner)->post(route('job-types.search-runs.store', $development))->assertRedirectToRoute('home');
-        $settings->update(['agent' => CodingAgent::Hermes, 'max_results' => 10]);
+        $settings->update(['agent' => CodingAgent::Hermes, 'agent_model' => 'provider:example', 'max_results' => 10]);
         $this->post(route('job-types.search-runs.store', $development))->assertRedirectToRoute('home');
         $this->post(route('job-types.search-runs.store', $writing))->assertRedirectToRoute('home');
 
         $run = $development->searchRuns()->sole();
         $this->assertSame('queued', $run->status);
         $this->assertSame(CodingAgent::Codex, $run->agent);
+        $this->assertSame('codex-example', $run->agent_model);
         $this->assertSame(3, $run->max_results);
         $this->assertSame(['Office only'], $run->profile['exclusions']);
         $this->assertSame(['Development source', 'Global'], array_column($run->sources, 'name'));
         $this->assertSame(CodingAgent::Hermes, $writing->searchRuns()->sole()->agent);
+        $this->assertSame('provider:example', $writing->searchRuns()->sole()->agent_model);
         $this->assertDatabaseCount('jobs', 2);
     }
 
