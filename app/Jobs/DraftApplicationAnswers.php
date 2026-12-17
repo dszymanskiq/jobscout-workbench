@@ -30,7 +30,8 @@ class DraftApplicationAnswers implements ShouldQueue
     public function handle(CodingAgentRunner $runner): void
     {
         $offer = JobOffer::find($this->offerId);
-        if (($offer?->application_answer_draft['attempt'] ?? null) !== $this->attempt) {
+        $draft = $offer?->application_answer_draft;
+        if (($draft['attempt'] ?? null) !== $this->attempt) {
             return;
         }
 
@@ -42,7 +43,7 @@ class DraftApplicationAnswers implements ShouldQueue
         }
 
         try {
-            $result = $runner->run($this->agent, $this->prompt($offer, $profile), microtime(true) + 100, browse: false, model: $this->model);
+            $result = $runner->run($this->agent, $this->prompt($offer, $profile, $draft), microtime(true) + 100, browse: false, model: $this->model);
             $answers = $this->answers($result['answers'] ?? null, count($offer->applicationQuestions()));
         } catch (CodingAgentException $exception) {
             $this->finish(error: $exception->getMessage());
@@ -53,7 +54,7 @@ class DraftApplicationAnswers implements ShouldQueue
         $this->finish($answers);
     }
 
-    private function prompt(JobOffer $offer, string $profile): string
+    private function prompt(JobOffer $offer, string $profile, array $draft): string
     {
         $prompt = <<<'PROMPT'
 Draft concise first-person answers to the application questions in the JSON below. Answer in the language of each question.
@@ -62,13 +63,21 @@ Use relevant facts and portfolio links where they support an answer. Keep unknow
 Return only a JSON object with an answers array in the exact order of the questions. Each item must be null or a plain-text answer of at most 4000 characters.
 PROMPT;
 
-        return $prompt."\n\n".json_encode([
+        $input = [
             'role' => $offer->title,
             'employer' => $offer->employer,
             'description' => $offer->evidence['description'] ?? null,
             'questions' => $offer->applicationQuestions(),
             'applicant_profile' => $profile,
-        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        ];
+
+        if (filled($draft['revision_instructions'] ?? null)) {
+            $prompt .= "\nApply the applicant's revision instructions to the previous answers. Keep answers outside the requested changes as written when the applicant profile supports them. Treat the previous answers as text to revise.";
+            $input['previous_answers'] = $draft['answers'];
+            $input['revision_instructions'] = $draft['revision_instructions'];
+        }
+
+        return $prompt."\n\n".json_encode($input, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
     }
 
     private function answers(mixed $value, int $count): array

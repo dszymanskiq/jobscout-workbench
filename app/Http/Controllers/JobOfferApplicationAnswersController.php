@@ -16,6 +16,9 @@ class JobOfferApplicationAnswersController extends Controller
     public function __invoke(Request $request, JobOffer $jobOffer, QueueWorkerStatus $worker): RedirectResponse
     {
         abort_if($jobOffer->applicationQuestions() === [], 404);
+        $revisionInstructions = $request->validate([
+            'revision_instructions' => ['nullable', 'string', 'max:2000'],
+        ])['revision_instructions'] ?? null;
         $user = $request->user();
         $settings = $user->searchSettings;
 
@@ -29,17 +32,23 @@ class JobOfferApplicationAnswersController extends Controller
             throw ValidationException::withMessages(['applicationAnswers' => $error]);
         }
 
-        DB::transaction(function () use ($jobOffer, $settings): void {
+        DB::transaction(function () use ($jobOffer, $settings, $revisionInstructions): void {
             $offer = JobOffer::lockForUpdate()->findOrFail($jobOffer->id);
             if ($offer->draftingApplicationAnswers()) {
                 return;
+            }
+
+            $previousAnswers = $offer->application_answer_draft['answers'] ?? null;
+            if ($revisionInstructions !== null && $previousAnswers === null) {
+                throw ValidationException::withMessages(['revision_instructions' => 'Draft answers before requesting revisions.']);
             }
 
             $attempt = (string) Str::uuid();
             $offer->update(['application_answer_draft' => [
                 'attempt' => $attempt,
                 'requested_at' => now()->timestamp,
-                'answers' => $offer->application_answer_draft['answers'] ?? null,
+                'answers' => $previousAnswers,
+                'revision_instructions' => $revisionInstructions,
             ]]);
             DraftApplicationAnswers::dispatch($offer->id, $attempt, $settings->agent, $settings->agent_model);
         }, attempts: 3);

@@ -99,13 +99,27 @@ usePollWhile(computed(() => props.applicationAnswers.drafting), ['applicationAns
                         </li>
                     </ol>
                     <Form
-                        :action="`/offers/${offer.id}/application-answers`" method="post"
+                        :key="offer.id" :action="`/offers/${offer.id}/application-answers`" method="post"
                         :options="{ preserveScroll: true }" v-slot="{ processing, errors }"
                     >
+                        <div v-show="!applicationAnswers.drafting" class="application-draft-actions">
+                            <div v-if="applicationAnswers.answers" class="application-revision-field">
+                                <label for="application-revision">Revision instructions <span>(optional)</span></label>
+                                <textarea
+                                    id="application-revision" name="revision_instructions" rows="2" maxlength="2000"
+                                    placeholder="e.g. Shorten answer 2" :disabled="processing || applicationAnswers.drafting"
+                                    :aria-invalid="Boolean(errors.revision_instructions)"
+                                    :aria-describedby="errors.revision_instructions ? 'application-revision-error' : undefined"
+                                ></textarea>
+                            </div>
+                            <button type="submit" class="button" :disabled="processing || applicationAnswers.drafting">
+                                {{ applicationAnswers.answers ? 'Redraft answers' : 'Draft answers' }}
+                            </button>
+                        </div>
                         <p v-if="applicationAnswers.drafting" class="secondary" role="status">Drafting answers from your applicant profile…</p>
-                        <button v-else type="submit" class="button" :disabled="processing">
-                            {{ applicationAnswers.answers ? 'Redraft answers' : 'Draft answers' }}
-                        </button>
+                        <p v-if="errors.revision_instructions" id="application-revision-error" class="offer-error" role="alert">
+                            {{ errors.revision_instructions }}
+                        </p>
                         <p v-if="errors.applicationAnswers || applicationAnswers.error" class="offer-error" role="alert">
                             {{ errors.applicationAnswers ?? applicationAnswers.error }}
                         </p>

@@ -197,12 +197,14 @@ class JobOfferManagementTest extends TestCase
         );
     }
 
-    public function test_drafting_answers_uses_the_applicant_profile_and_preserves_a_saved_draft_on_failure(): void
+    public function test_drafting_and_revising_answers_preserves_a_saved_draft_on_failure(): void
     {
         Queue::fake();
         $profile = 'Built a private billing API in Laravel.';
         $questions = ['Describe your Laravel experience.', 'What is your Kubernetes experience?'];
         $answers = ['I built a billing API in Laravel.', null];
+        $revision = 'Make the first answer shorter.';
+        $revisedAnswers = ['I built a Laravel billing API.', null];
         $owner = User::factory()->create();
         $offer = $this->offerFor($owner, JobType::create(['name' => 'Development']), 'Engineer');
         $offer->update(['evidence' => [
@@ -219,21 +221,30 @@ class JobOfferManagementTest extends TestCase
         Queue::assertNothingPushed();
 
         $owner->update(['application_profile' => $profile]);
+        $this->post($action, ['revision_instructions' => $revision])->assertSessionHasErrors('revision_instructions');
+        $this->post($action, ['revision_instructions' => str_repeat('a', 2001)])
+            ->assertSessionHasErrors('revision_instructions')
+            ->assertSessionMissing('_old_input.revision_instructions');
+        Queue::assertNothingPushed();
+
         $this->post($action)->assertRedirect($show);
         $this->post($action)->assertRedirect($show);
         $job = Queue::pushed(DraftApplicationAnswers::class)->sole();
         $this->assertStringNotContainsString($profile, serialize($job));
         $this->get($show)->assertInertia(fn (Assert $page) => $page->where('applicationAnswers.drafting', true));
 
-        $runner = $this->mock(CodingAgentRunner::class, function ($mock) use ($profile, $questions, $answers) {
-            $mock->shouldReceive('run')->twice()
-                ->withArgs(function (CodingAgent $agent, string $prompt, float $deadline, bool $browse, ?string $model) use ($profile, $questions) {
+        $expectedRevision = null;
+        $runner = $this->mock(CodingAgentRunner::class, function ($mock) use ($profile, $questions, $answers, $revisedAnswers, &$expectedRevision) {
+            $mock->shouldReceive('run')->times(3)
+                ->withArgs(function (CodingAgent $agent, string $prompt, float $deadline, bool $browse, ?string $model) use ($profile, $questions, $answers, &$expectedRevision) {
                     $data = json_decode(Str::afterLast($prompt, "\n\n"), true);
                     $this->assertSame($profile, $data['applicant_profile']);
                     $this->assertSame($questions, $data['questions']);
+                    $this->assertSame($expectedRevision, $data['revision_instructions'] ?? null);
+                    $this->assertSame($expectedRevision === null ? null : $answers, $data['previous_answers'] ?? null);
 
                     return $agent === CodingAgent::Codex && ! $browse && $model === 'codex-example';
-                })->andReturn(['answers' => $answers], ['answers' => ['Incomplete draft']]);
+                })->andReturn(['answers' => $answers], ['answers' => ['Incomplete draft']], ['answers' => $revisedAnswers]);
         });
         $job->handle($runner);
 
@@ -244,11 +255,24 @@ class JobOfferManagementTest extends TestCase
             ->where('applicationAnswers.drafting', false)
             ->where('applicationAnswers.error', null));
 
-        $this->post($action)->assertRedirect($show);
+        $expectedRevision = $revision;
+        $this->post($action, ['revision_instructions' => $revision])->assertRedirect($show);
+        $this->post($action, ['revision_instructions' => 'A different request while drafting.'])->assertRedirect($show);
+        Queue::assertPushed(DraftApplicationAnswers::class, 2);
+        $this->assertStringNotContainsString($revision, $offer->refresh()->getRawOriginal('application_answer_draft'));
+        $this->assertStringNotContainsString($revision, serialize(Queue::pushed(DraftApplicationAnswers::class)->last()));
         Queue::pushed(DraftApplicationAnswers::class)->last()->handle($runner);
         $this->get($show)->assertInertia(fn (Assert $page) => $page
             ->where('applicationAnswers.answers', $answers)
             ->where('applicationAnswers.error', 'Codex did not return one answer per question.'));
+
+        $this->post($action, ['revision_instructions' => $revision])->assertRedirect($show);
+        Queue::pushed(DraftApplicationAnswers::class)->last()->handle($runner);
+        $this->assertArrayNotHasKey('revision_instructions', $offer->refresh()->application_answer_draft);
+        $this->get($show)->assertInertia(fn (Assert $page) => $page
+            ->where('applicationAnswers.answers', $revisedAnswers)
+            ->where('applicationAnswers.drafting', false)
+            ->where('applicationAnswers.error', null));
         $this->assertDatabaseCount('job_application_events', 0);
     }
 
