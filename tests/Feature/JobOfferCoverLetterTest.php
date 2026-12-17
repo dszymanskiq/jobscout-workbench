@@ -28,7 +28,7 @@ class JobOfferCoverLetterTest extends TestCase
         Queue::fake();
         config(['search.executables.codex' => PHP_BINARY]);
         $owner = User::factory()->create(['cover_letter_instructions' => 'Mention my confirmed work on payment APIs.']);
-        $owner->searchSettings()->create(['agent' => CodingAgent::Codex]);
+        $settings = $owner->searchSettings()->create(['agent' => CodingAgent::Codex, 'agent_model' => 'codex-example']);
         $this->fakeQueueWorker(CodingAgent::Codex);
         $offer = $this->offer($owner, [
             'posting_language' => 'Polish',
@@ -43,6 +43,7 @@ class JobOfferCoverLetterTest extends TestCase
         $this->actingAs($owner)->from($table)->post($generate, ['posting_language' => 'en'])->assertRedirect($table);
         $this->post($generate)->assertRedirect($table);
         Queue::assertPushed(GenerateCoverLetter::class, 1);
+        $settings->update(['agent_model' => 'different-model']);
 
         $this->get($table)->assertInertia(fn (Assert $page) => $page
             ->where('offers.data.0.postingLanguage', 'pl')
@@ -54,6 +55,9 @@ class JobOfferCoverLetterTest extends TestCase
         Process::fake(function (PendingProcess $process) use ($body) {
             $input = json_decode(str($process->input)->afterLast("\n\n")->value(), true);
             $this->assertSame('pl', $input['language']);
+            $modelFlag = array_search('--model', $process->command, true);
+            $this->assertNotFalse($modelFlag);
+            $this->assertSame('codex-example', $process->command[$modelFlag + 1]);
             $this->assertSame(8000, $input['max_characters']);
             $this->assertSame('Maintain billing integrations.', $input['duties']);
             $this->assertSame('Mention my confirmed work on payment APIs.', $input['writing_instructions']);

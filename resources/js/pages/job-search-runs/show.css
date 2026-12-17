@@ -98,6 +98,7 @@ h3 {
 .run-summary dd {
     font-size: 1rem;
     font-weight: 650;
+    overflow-wrap: anywhere;
 }
 
 .run-summary dd span,

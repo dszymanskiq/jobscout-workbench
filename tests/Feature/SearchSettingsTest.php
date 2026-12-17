@@ -3,12 +3,16 @@
 namespace Tests\Feature;
 
 use App\Enums\CodingAgent;
+use App\Jobs\RefreshCodingAgentModels;
 use App\Models\User;
+use App\Services\CodingAgentModels;
 use App\Services\QueueWorkerStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Queue\Events\Looping;
 use Illuminate\Queue\Events\WorkerStopping;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -16,7 +20,7 @@ class SearchSettingsTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_search_settings_require_authentication_and_have_agent_only_defaults(): void
+    public function test_search_settings_require_authentication_and_use_the_agent_default_model(): void
     {
         $this->get(route('settings.edit'))->assertRedirectToRoute('login');
         $this->put(route('settings.update'))->assertRedirectToRoute('login');
@@ -35,7 +39,7 @@ class SearchSettingsTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('settings/Edit')
-                ->where('settings', ['agent' => null, 'max_results' => 10])
+                ->where('settings', ['agent' => null, 'agent_model' => null, 'max_results' => 10])
                 ->where('queueWorkerOnline', true)
                 ->has('agents', 3)
                 ->where('agents.0.value', 'codex')
@@ -66,10 +70,10 @@ class SearchSettingsTest extends TestCase
         $this->assertSame(CodingAgent::Codex, $settings->agent);
 
         $this->get(route('settings.edit'))->assertInertia(fn (Assert $page) => $page
-            ->where('settings', ['agent' => 'codex', 'max_results' => 6]));
+            ->where('settings', ['agent' => 'codex', 'agent_model' => null, 'max_results' => 6]));
 
         $this->actingAs($otherUser)->get(route('settings.edit'))->assertInertia(fn (Assert $page) => $page
-            ->where('settings', ['agent' => null, 'max_results' => 10]));
+            ->where('settings', ['agent' => null, 'agent_model' => null, 'max_results' => 10]));
 
         $this->actingAs($owner)->put(route('settings.update'), [
             'agent' => 'opencode',
@@ -107,5 +111,43 @@ class SearchSettingsTest extends TestCase
         ])->assertSessionHasNoErrors();
 
         $this->assertDatabaseHas('search_settings', ['agent' => 'hermes', 'max_results' => 3]);
+    }
+
+    public function test_models_load_on_the_worker_and_can_only_be_selected_for_their_agent(): void
+    {
+        Queue::fake();
+        $url = route('settings.models.refresh', CodingAgent::OpenCode);
+        $this->post($url)->assertRedirectToRoute('login');
+
+        $owner = User::factory()->create();
+        $this->actingAs($owner)->from(route('settings.edit'))->post($url)->assertSessionHasErrors('agent_model');
+        Queue::assertNothingPushed();
+
+        $this->fakeQueueWorker(CodingAgent::OpenCode);
+        config(['search.executables.opencode' => PHP_BINARY]);
+        Process::fake(fn () => Process::result("provider/editor-model\nprovider/editor-model\n"));
+        $this->post($url)->assertRedirectToRoute('settings.edit');
+        $this->post($url)->assertRedirectToRoute('settings.edit');
+
+        $models = app(CodingAgentModels::class);
+        $this->assertTrue($models->state(CodingAgent::OpenCode)['refreshing']);
+        Process::assertNothingRan();
+        Queue::pushed(RefreshCodingAgentModels::class)->sole()->handle($models);
+        Process::assertRan(fn ($process) => $process->command === [PHP_BINARY, 'models']);
+
+        $this->get(route('settings.edit'))->assertInertia(fn (Assert $page) => $page
+            ->where('modelCatalogs.opencode.refreshing', false)
+            ->where('modelCatalogs.opencode.models', [['id' => 'provider/editor-model', 'label' => 'provider/editor-model']]));
+
+        $settings = route('settings.update');
+        $values = ['agent' => 'opencode', 'agent_model' => 'provider/editor-model', 'max_results' => 3];
+        $this->put($settings, array_replace($values, ['agent' => 'codex']))->assertSessionHasErrors('agent_model');
+        $this->put($settings, $values)->assertSessionHasNoErrors();
+        $this->assertSame('provider/editor-model', $owner->searchSettings()->sole()->agent_model);
+
+        Cache::store('database')->forget('jobscout:models:opencode');
+        $this->put($settings, array_replace($values, ['max_results' => 5]))->assertSessionHasNoErrors();
+        $this->put($settings, ['agent' => 'hermes', 'max_results' => 5])->assertSessionHasNoErrors();
+        $this->assertNull($owner->searchSettings()->sole()->agent_model);
     }
 }

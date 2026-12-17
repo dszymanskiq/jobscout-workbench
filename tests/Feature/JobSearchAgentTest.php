@@ -23,6 +23,7 @@ class JobSearchAgentTest extends TestCase
         ]);
         $run = new JobSearchRun([
             'agent' => $agent,
+            'agent_model' => 'example-model',
             'profile' => [
                 'name' => 'Backend development',
                 'criteria' => 'PHP and API development',
@@ -44,6 +45,9 @@ class JobSearchAgentTest extends TestCase
 
         Process::fake(function (PendingProcess $process) use ($agent, $output, $run) {
             $prompt = $process->input;
+            $modelFlag = array_search('--model', $process->command, true);
+            $this->assertNotFalse($modelFlag);
+            $this->assertSame('example-model', $process->command[$modelFlag + 1]);
             $instructions = json_decode(str($prompt)->afterLast("\n\n")->value(), true);
             $this->assertStringContainsString("Follow the source's pagination", $prompt);
             $this->assertStringContainsString('Stay on the configured sites', $prompt);
@@ -105,6 +109,7 @@ class JobSearchAgentTest extends TestCase
         $prompt = 'Write a letter using this private candidate information.';
         Process::fake(function (PendingProcess $process) use ($agent, $output, $command, $prompt) {
             $this->assertContains($command, $process->command);
+            $this->assertNotContains('--model', $process->command);
             $this->assertSame($prompt, $process->input);
             $this->assertStringNotContainsString($prompt, implode(' ', $process->command));
 

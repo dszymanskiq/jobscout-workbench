@@ -26,6 +26,7 @@ const props = defineProps<{
     run: {
         id: number;
         agent: string;
+        model: string | null;
         status: 'queued' | 'running' | 'completed' | 'failed';
         reason: string | null;
         cap: number;
@@ -114,6 +115,10 @@ function coverageLabel(status: string) {
                 <div>
                     <dt>Coding agent</dt>
                     <dd>{{ run.agent }}</dd>
+                </div>
+                <div v-if="run.model">
+                    <dt>Model override</dt>
+                    <dd>{{ run.model }}</dd>
                 </div>
                 <div>
                     <dt>Started</dt>

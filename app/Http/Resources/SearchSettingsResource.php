@@ -13,6 +13,7 @@ class SearchSettingsResource extends JsonResource
     {
         return [
             'agent' => $this->agent?->value,
+            'agent_model' => $this->agent_model,
             'max_results' => $this->max_results,
         ];
     }

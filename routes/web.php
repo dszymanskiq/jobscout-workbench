@@ -46,6 +46,8 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/settings', [SearchSettingsController::class, 'edit'])
         ->middleware(SetCacheHeaders::using(['private', 'no_store']))->name('settings.edit');
     Route::put('/settings', [SearchSettingsController::class, 'update'])->name('settings.update');
+    Route::post('/settings/models/{agent}', [SearchSettingsController::class, 'refreshModels'])
+        ->name('settings.models.refresh');
     Route::put('/settings/cover-letter-instructions', CoverLetterInstructionsController::class)
         ->name('settings.instructions.update');
     Route::post('/settings/cover-letter-template', [CoverLetterTemplateController::class, 'store'])

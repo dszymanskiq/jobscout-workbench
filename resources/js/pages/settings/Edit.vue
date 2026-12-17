@@ -1,17 +1,24 @@
 <script setup lang="ts">
-import { Head, useForm, usePage } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { Head, router, useForm, usePage } from '@inertiajs/vue3';
+import { computed, ref, watch } from 'vue';
 import PanelLayout from '../../components/PanelLayout.vue';
+import { usePollWhile } from '../../composables/usePollWhile';
 
 type Agent = {
     value: 'codex' | 'hermes' | 'opencode';
     label: string;
     installed: boolean;
 };
+type ModelCatalog = {
+    models: { id: string; label: string }[];
+    error: string | null;
+    refreshing: boolean;
+};
 
 const props = defineProps<{
-    settings: { agent: Agent['value'] | null; max_results: number };
+    settings: { agent: Agent['value'] | null; agent_model: string | null; max_results: number };
     agents: Agent[];
+    modelCatalogs: Record<Agent['value'], ModelCatalog>;
     queueWorkerOnline: boolean;
     coverLetterInstructions: string | null;
     hasTemplate: boolean;
@@ -20,12 +27,40 @@ const props = defineProps<{
 const page = usePage();
 const form = useForm({
     agent: props.settings.agent ?? '',
+    agent_model: props.settings.agent_model ?? '',
     max_results: props.settings.max_results,
 });
 const selectedAgent = computed(() => props.agents.find((agent) => agent.value === form.agent));
+const catalog = computed(() => selectedAgent.value ? props.modelCatalogs[selectedAgent.value.value] : undefined);
+const modelsRefreshing = computed(() => catalog.value?.refreshing === true);
+const modelRefreshRequested = ref(false);
+const modelRefreshError = ref('');
+const selectedModelMissing = computed(() => form.agent_model && !catalog.value?.models.some((model) => model.id === form.agent_model));
+
+watch(() => form.agent, (agent) => {
+    form.agent_model = agent === props.settings.agent ? props.settings.agent_model ?? '' : '';
+    form.clearErrors('agent_model');
+    modelRefreshError.value = '';
+});
+usePollWhile(modelsRefreshing, ['modelCatalogs', 'queueWorkerOnline', 'agents']);
+
 const instructions = useForm({ cover_letter_instructions: props.coverLetterInstructions ?? '' });
 const template = useForm<{ template: File | null }>({ template: null });
 const fileInput = ref<HTMLInputElement | null>(null);
+
+function refreshModels() {
+    if (!selectedAgent.value) return;
+
+    modelRefreshError.value = '';
+    modelRefreshRequested.value = true;
+    router.post(`/settings/models/${selectedAgent.value.value}`, {}, {
+        only: ['modelCatalogs', 'queueWorkerOnline', 'agents', 'errors'],
+        preserveScroll: true,
+        errorBag: 'model-refresh',
+        onError: (errors) => { modelRefreshError.value = errors.agent_model ?? 'Could not load models.'; },
+        onFinish: () => { modelRefreshRequested.value = false; },
+    });
+}
 
 function selectTemplate(event: Event) {
     template.template = (event.target as HTMLInputElement).files?.item(0) ?? null;
@@ -72,6 +107,33 @@ function uploadTemplate() {
                             <template v-else-if="selectedAgent">Install {{ selectedAgent.label }} on the queue worker.</template>
                         </small>
                         <small v-if="form.errors.agent" id="agent-error" class="field-error">{{ form.errors.agent }}</small>
+                    </div>
+
+                    <div v-if="selectedAgent" class="field">
+                        <label for="agent-model">Model</label>
+                        <div class="select-field">
+                            <select
+                                id="agent-model" v-model="form.agent_model" class="field-control"
+                                :aria-invalid="Boolean(form.errors.agent_model)"
+                                :aria-describedby="form.errors.agent_model ? 'model-error' : undefined"
+                            >
+                                <option value="">Agent default</option>
+                                <option v-if="selectedModelMissing" :value="form.agent_model">{{ form.agent_model }} (previous selection)</option>
+                                <option v-for="model in catalog?.models" :key="model.id" :value="model.id">
+                                    {{ model.label === model.id ? model.id : `${model.label} · ${model.id}` }}
+                                </option>
+                            </select>
+                        </div>
+                        <div class="actions">
+                            <button
+                                type="button" class="button"
+                                :disabled="!queueWorkerOnline || !selectedAgent.installed || modelsRefreshing || modelRefreshRequested"
+                                @click="refreshModels"
+                            >{{ catalog?.models.length ? 'Refresh models' : 'Load models' }}</button>
+                            <small v-if="modelsRefreshing || modelRefreshRequested" class="hint" role="status">Loading models from {{ selectedAgent.label }}…</small>
+                        </div>
+                        <small v-if="form.errors.agent_model" id="model-error" class="field-error" role="alert">{{ form.errors.agent_model }}</small>
+                        <small v-if="modelRefreshError || catalog?.error" class="field-error" role="alert">{{ modelRefreshError || catalog?.error }}</small>
                     </div>
 
                     <div class="field">

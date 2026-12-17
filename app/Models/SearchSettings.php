@@ -6,7 +6,7 @@ use App\Enums\CodingAgent;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 
-#[Fillable(['agent', 'max_results'])]
+#[Fillable(['agent', 'agent_model', 'max_results'])]
 class SearchSettings extends Model
 {
     protected $attributes = [

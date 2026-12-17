@@ -70,6 +70,7 @@ class JobSearchRunController extends Controller
             $run = $type->searchRuns()->create([
                 'user_id' => $request->user()->id,
                 'agent' => $settings->agent,
+                'agent_model' => $settings->agent_model,
                 'max_results' => $settings->max_results,
                 'profile' => $type->only(['name', 'criteria', 'location_rules', 'exclusions', 'allow_other_websites']),
                 'sources' => $sources,

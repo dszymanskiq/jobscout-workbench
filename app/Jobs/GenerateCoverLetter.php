@@ -24,8 +24,12 @@ class GenerateCoverLetter implements ShouldQueue
 
     public bool $failOnTimeout = true;
 
-    public function __construct(public int $offerId, public string $attempt, public CodingAgent $agent)
-    {
+    public function __construct(
+        public int $offerId,
+        public string $attempt,
+        public CodingAgent $agent,
+        public ?string $model = null,
+    ) {
         $this->onConnection('job-searches');
     }
 
@@ -51,6 +55,7 @@ class GenerateCoverLetter implements ShouldQueue
                 $this->instructions($offer, $owner->cover_letter_instructions),
                 microtime(true) + 100,
                 browse: false,
+                model: $this->model ?? null,
             );
             $body = is_string($result['body'] ?? null) ? $this->plainText($result['body']) : '';
 
