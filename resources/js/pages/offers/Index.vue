@@ -112,7 +112,6 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                                 <th scope="col">Contract and pay</th>
                                 <th scope="col">Found / deadline</th>
                                 <th scope="col">Links</th>
-                                <th scope="col">Review</th>
                                 <th scope="col">Application</th>
                                 <th scope="col">Cover letter</th>
                             </tr>
@@ -141,12 +140,14 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                                         target="_blank" rel="noopener noreferrer"
                                     >Application page</a>
                                 </td>
-                                <td><OfferReviewAction :offer-id="offer.id" :review-status="offer.reviewStatus" /></td>
                                 <td class="offer-action-cell">
                                     <ApplicationAction :offer="offer" />
-                                    <span class="application-status" :class="{ 'is-sent': offer.sentAt }" aria-live="polite">
-                                        {{ offer.sentAt ? 'Sent' : 'Not sent' }}
-                                    </span>
+                                    <div class="application-statuses">
+                                        <span class="application-status" :class="{ 'is-sent': offer.sentAt }" aria-live="polite">
+                                            {{ offer.sentAt ? 'Sent' : 'Not sent' }}
+                                        </span>
+                                        <OfferReviewAction :offer-id="offer.id" :review-status="offer.reviewStatus" />
+                                    </div>
                                 </td>
                                 <td class="offer-action-cell">
                                     <CoverLetterRow
