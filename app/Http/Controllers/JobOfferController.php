@@ -77,6 +77,8 @@ class JobOfferController extends Controller
                     'id' => $event->id,
                     'sent' => $event->sent,
                     'recordedAt' => $event->created_at->toIso8601String(),
+                    'proposedRate' => $event->proposed_rate,
+                    'notes' => $event->notes,
                 ],
             ),
         ]);

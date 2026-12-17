@@ -1,0 +1,83 @@
+.application-dialog {
+    width: min(28rem, calc(100% - 2rem));
+    max-height: calc(100dvh - 2rem);
+    box-sizing: border-box;
+    padding: clamp(1rem, 4vw, 1.5rem);
+    color: #17241d;
+    overflow-y: auto;
+}
+
+.application-dialog::backdrop {
+    background: rgb(23 36 29 / 45%);
+}
+
+form,
+.field {
+    display: grid;
+}
+
+form {
+    gap: 1rem;
+}
+
+.field {
+    gap: 0.35rem;
+}
+
+h2 {
+    margin: 0;
+    font-size: 1.3rem;
+}
+
+p {
+    margin: 0.35rem 0;
+    color: #45554a;
+    overflow-wrap: anywhere;
+}
+
+.role-title,
+label {
+    color: #17241d;
+    font-weight: 600;
+}
+
+label span {
+    color: #45554a;
+    font-weight: 400;
+}
+
+a {
+    color: #234b36;
+    text-underline-offset: 0.18em;
+}
+
+input,
+textarea {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid #8a9b8e;
+    border-radius: 0.4rem;
+    color: inherit;
+    font: inherit;
+}
+
+textarea {
+    resize: vertical;
+}
+
+:is(input, textarea)[aria-invalid='true'] {
+    border-color: #9c2525;
+}
+
+.error {
+    margin: 0;
+    color: #9c2525;
+}
+
+footer {
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}

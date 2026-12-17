@@ -163,6 +163,36 @@ class JobOfferManagementTest extends TestCase
         $this->assertSame($evidence, $offer->refresh()->evidence);
     }
 
+    public function test_rate_and_notes_are_saved_with_the_sent_event(): void
+    {
+        $owner = User::factory()->create();
+        $offer = $this->offerFor($owner, JobType::create(['name' => 'Development']), 'Engineer');
+        $update = route('job-offers.application.update', $offer);
+        $show = route('job-offers.show', $offer);
+        $details = ['proposed_rate' => '150 PLN/hour net', 'notes' => "Sent through the company website.\nFollow up on Friday."];
+
+        $this->actingAs($owner)->patchJson($update, [
+            'sent' => true,
+            'proposed_rate' => str_repeat('a', 256),
+            'notes' => str_repeat('a', 4001),
+        ])->assertUnprocessable()->assertJsonValidationErrors(['proposed_rate', 'notes']);
+        $this->assertDatabaseCount('job_application_events', 0);
+
+        $this->from($show)->patch($update, ['sent' => true, ...$details])->assertRedirect($show);
+        $this->patch($update, ['sent' => true, 'notes' => 'Duplicate click'])->assertRedirect($show);
+        $this->assertDatabaseCount('job_application_events', 1);
+        $this->patch($update, ['sent' => false, ...$details])->assertRedirect($show);
+
+        $this->get($show)->assertInertia(fn (Assert $page) => $page
+            ->where('offer.sentAt', null)
+            ->has('applicationHistory', 2)
+            ->where('applicationHistory.0.proposedRate', null)
+            ->where('applicationHistory.0.notes', null)
+            ->where('applicationHistory.1.proposedRate', $details['proposed_rate'])
+            ->where('applicationHistory.1.notes', $details['notes'])
+        );
+    }
+
     public function test_filtered_pages_move_back_when_the_last_row_is_marked_sent(): void
     {
         $owner = User::factory()->create();

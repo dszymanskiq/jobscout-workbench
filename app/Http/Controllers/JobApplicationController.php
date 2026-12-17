@@ -12,12 +12,13 @@ class JobApplicationController extends Controller
     public function update(UpdateJobApplicationRequest $request, JobOffer $jobOffer): RedirectResponse
     {
         $sent = $request->boolean('sent');
+        $details = $request->safe()->only(['proposed_rate', 'notes']);
 
-        DB::transaction(function () use ($jobOffer, $sent): void {
+        DB::transaction(function () use ($jobOffer, $sent, $details): void {
             $offer = JobOffer::lockForUpdate()->findOrFail($jobOffer->id);
 
             if (($offer->latestApplicationEvent?->sent ?? false) !== $sent) {
-                $offer->applicationEvents()->create(['sent' => $sent]);
+                $offer->applicationEvents()->create(['sent' => $sent, ...$details]);
             }
         }, attempts: 3);
 
