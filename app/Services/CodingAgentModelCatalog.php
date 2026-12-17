@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\CodingAgent;
 use App\Jobs\RefreshCodingAgentModels;
+use Closure;
 use Illuminate\Contracts\Process\InvokedProcess;
 use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Support\Facades\Cache;
@@ -16,15 +17,20 @@ use Throwable;
 
 class CodingAgentModelCatalog
 {
+    private const RPC_CLIENT = ['name' => 'jobscout', 'title' => 'JobScout Workbench', 'version' => '1.0.0'];
+
     public function __construct(private CodingAgentRunner $runner) {}
 
     public function state(CodingAgent $agent): array
     {
-        $cache = Cache::store('database');
+        $key = $this->key($agent);
+        $pending = $key.':pending';
+        $entries = Cache::store('database')->many([$key, $pending]);
 
         return [
-            ...$cache->get($this->key($agent), ['models' => [], 'error' => null]),
-            'refreshing' => $cache->has($this->key($agent).':pending'),
+            'models' => $entries[$key]['models'] ?? [],
+            'error' => $entries[$key]['error'] ?? null,
+            'refreshing' => $entries[$pending] !== null,
         ];
     }
 
@@ -33,13 +39,15 @@ class CodingAgentModelCatalog
         $cache = Cache::store('database');
         $pending = $this->key($agent).':pending';
 
-        if ($cache->add($pending, true, now()->addMinutes(10))) {
-            try {
-                RefreshCodingAgentModels::dispatch($agent);
-            } catch (Throwable $exception) {
-                $cache->forget($pending);
-                throw $exception;
-            }
+        if (! $cache->add($pending, true, now()->addMinutes(10))) {
+            return;
+        }
+
+        try {
+            RefreshCodingAgentModels::dispatch($agent);
+        } catch (Throwable $exception) {
+            $cache->forget($pending);
+            throw $exception;
         }
     }
 
@@ -82,8 +90,8 @@ class CodingAgentModelCatalog
 
         try {
             $rows = match ($agent) {
-                CodingAgent::Codex => $this->rpcModels([$executable, 'app-server'], $directory, $agent),
-                CodingAgent::Hermes => $this->rpcModels([$executable, 'acp'], $directory, $agent),
+                CodingAgent::Codex => $this->codexModels($executable, $directory),
+                CodingAgent::Hermes => $this->hermesModels($executable, $directory),
                 CodingAgent::OpenCode => $this->openCodeModels($executable, $directory),
             };
         } finally {
@@ -117,26 +125,12 @@ class CodingAgentModelCatalog
         return array_map(fn (string $id) => ['id' => trim($id)], $ids);
     }
 
-    private function rpcModels(array $command, string $directory, CodingAgent $agent): array
+    private function codexModels(string $executable, string $directory): array
     {
-        $input = new InputStream;
-        $process = Process::path($directory)->timeout(30)->env($this->runner->isolatedEnvironment())
-            ->input($input)->start($command);
-
-        try {
-            $client = ['name' => 'jobscout', 'title' => 'JobScout Workbench', 'version' => '1.0.0'];
-            $this->request($process, $input, 1, 'initialize', $agent === CodingAgent::Hermes
-                ? ['protocolVersion' => 1, 'clientCapabilities' => new \stdClass, 'clientInfo' => $client]
-                : ['clientInfo' => $client]);
-
-            if ($agent === CodingAgent::Hermes) {
-                $session = $this->request($process, $input, 2, 'session/new', ['cwd' => $directory, 'mcpServers' => []]);
-                $rows = $session['models']['availableModels'] ?? throw new CodingAgentException('Hermes did not report its ACP models.');
-
-                return array_map(fn (array $row) => ['id' => $row['modelId'] ?? null, 'label' => $row['name'] ?? null], $rows);
-            }
-
+        return $this->withRpcProcess([$executable, 'app-server'], $directory, function (InvokedProcess $process, InputStream $input): array {
+            $this->request($process, $input, 1, 'initialize', ['clientInfo' => self::RPC_CLIENT]);
             $input->write("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\"}\n");
+
             $models = [];
             $cursor = null;
             $id = 2;
@@ -149,6 +143,33 @@ class CodingAgentModelCatalog
             } while (is_string($cursor) && $cursor !== '');
 
             return $models;
+        });
+    }
+
+    private function hermesModels(string $executable, string $directory): array
+    {
+        return $this->withRpcProcess([$executable, 'acp'], $directory, function (InvokedProcess $process, InputStream $input) use ($directory): array {
+            $this->request($process, $input, 1, 'initialize', [
+                'protocolVersion' => 1,
+                'clientCapabilities' => new \stdClass,
+                'clientInfo' => self::RPC_CLIENT,
+            ]);
+
+            $session = $this->request($process, $input, 2, 'session/new', ['cwd' => $directory, 'mcpServers' => []]);
+            $rows = $session['models']['availableModels'] ?? throw new CodingAgentException('Hermes did not report its ACP models.');
+
+            return array_map(fn (array $row) => ['id' => $row['modelId'] ?? null, 'label' => $row['name'] ?? null], $rows);
+        });
+    }
+
+    private function withRpcProcess(array $command, string $directory, Closure $read): array
+    {
+        $input = new InputStream;
+        $process = Process::path($directory)->timeout(30)->env($this->runner->isolatedEnvironment())
+            ->input($input)->start($command);
+
+        try {
+            return $read($process, $input);
         } finally {
             $input->close();
             $process->stop(0);
