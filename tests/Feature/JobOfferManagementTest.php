@@ -121,7 +121,9 @@ class JobOfferManagementTest extends TestCase
 
         $this->get(route('job-offers.index', ['review_status' => 'skipped', 'application' => 'sent']))
             ->assertInertia(fn (Assert $page) => $page->has('offers.data', 0));
-        $this->getJson(route('job-offers.index', ['sort' => 'title', 'review_status' => 'sent']))
+        $this->patchJson($review, ['review_status' => 'interested'])
+            ->assertUnprocessable()->assertJsonValidationErrors('review_status');
+        $this->getJson(route('job-offers.index', ['sort' => 'title', 'review_status' => 'interested']))
             ->assertUnprocessable()->assertJsonValidationErrors(['sort', 'review_status']);
     }
 
