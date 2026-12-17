@@ -210,12 +210,18 @@ dd,
 }
 
 .application-questions ol {
-    margin: 0.5rem 0 0;
+    margin: 0.5rem 0 0.75rem;
     padding-inline-start: 1.25rem;
 }
 
 .application-questions li + li {
     margin-top: 0.4rem;
+}
+
+.application-answer {
+    margin: 0.25rem 0 0.65rem;
+    color: #45554a;
+    white-space: pre-wrap;
 }
 
 .application-history summary {

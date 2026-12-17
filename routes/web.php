@@ -4,6 +4,7 @@ use App\Http\Controllers\CoverLetterInstructionsController;
 use App\Http\Controllers\CoverLetterTemplateController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\JobApplicationController;
+use App\Http\Controllers\JobOfferApplicationAnswersController;
 use App\Http\Controllers\JobOfferController;
 use App\Http\Controllers\JobOfferCoverLetterController;
 use App\Http\Controllers\JobSearchRunController;
@@ -36,6 +37,8 @@ Route::middleware('auth')->group(function (): void {
         ->can('update', 'jobOffer')->name('job-offers.review.update');
     Route::patch('/offers/{jobOffer}/application', [JobApplicationController::class, 'update'])
         ->can('update', 'jobOffer')->name('job-offers.application.update');
+    Route::post('/offers/{jobOffer}/application-answers', JobOfferApplicationAnswersController::class)
+        ->can('update', 'jobOffer')->name('job-offers.application-answers.store');
     Route::post('/offers/{jobOffer}/cover-letter/generate', [JobOfferCoverLetterController::class, 'generate'])
         ->can('update', 'jobOffer')->name('job-offers.cover-letter.generate');
     Route::get('/offers/{jobOffer}/cover-letter/text', [JobOfferCoverLetterController::class, 'text'])

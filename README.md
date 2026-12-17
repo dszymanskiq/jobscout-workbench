@@ -76,7 +76,7 @@ Generate, regenerate, copy, and download cover letters from the Offers table. Dr
 
 Use a job board’s filtered listing URL as its starting URL or optional **Search URL**. The worker passes those URLs, the job profile, the offer cap, and the website scope to the selected agent. The agent navigates the sources, handles pagination, evaluates listings, and reports what it found and what it could access. Enabling broader scope instructs the agent to follow listing and application links to other public sites from the configured sources. Laravel saves the results and deduplicates by normalized listing URL.
 
-Offer details show any open-ended questions the agent finds in a public application form. The agent can inspect a form on the listing or open an **Apply** or **Join** control that reveals it.
+Offer details show any open-ended questions the agent finds in a public application form. The agent can inspect a form on the listing or open an **Apply** or **Join** control that reveals it. Use **Draft answers** to prepare replies from your saved applicant profile in a separate writing task.
 
 The agent needs a public-web tool on its worker. For Codex, install Playwright MCP (`npm install -g @playwright/mcp@0.0.87`) and Chrome, then put `playwright-mcp` on the worker’s `PATH` or set `SEARCH_BROWSER_EXECUTABLE`. Codex runs with `--dangerously-bypass-approvals-and-sandbox`. It opens an isolated browser for each run and uses its native live web tool when Playwright MCP is unavailable. Hermes uses its browser toolset. OpenCode runs with `--auto` and uses `webfetch` through its permission config. Coverage depends on the selected runtime’s ability to open the source.
 

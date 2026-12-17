@@ -4,10 +4,14 @@ namespace Tests\Feature;
 
 use App\Enums\CodingAgent;
 use App\Enums\JobOfferReviewStatus;
+use App\Jobs\DraftApplicationAnswers;
 use App\Models\JobOffer;
 use App\Models\JobType;
 use App\Models\User;
+use App\Services\CodingAgentRunner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -191,6 +195,61 @@ class JobOfferManagementTest extends TestCase
             ->where('applicationHistory.1.proposedRate', $details['proposed_rate'])
             ->where('applicationHistory.1.notes', $details['notes'])
         );
+    }
+
+    public function test_drafting_answers_uses_the_applicant_profile_and_preserves_a_saved_draft_on_failure(): void
+    {
+        Queue::fake();
+        $profile = 'Built a private billing API in Laravel.';
+        $questions = ['Describe your Laravel experience.', 'What is your Kubernetes experience?'];
+        $answers = ['I built a billing API in Laravel.', null];
+        $owner = User::factory()->create();
+        $offer = $this->offerFor($owner, JobType::create(['name' => 'Development']), 'Engineer');
+        $offer->update(['evidence' => [
+            ...$offer->evidence,
+            'application' => ['status' => 'interactive_button', 'url' => null, 'questions' => $questions],
+        ]]);
+        $action = route('job-offers.application-answers.store', $offer);
+        $show = route('job-offers.show', $offer);
+        $this->fakeQueueWorker(CodingAgent::Codex);
+        $owner->searchSettings()->create(['agent' => CodingAgent::Codex, 'agent_model' => 'codex-example']);
+
+        $this->actingAs(User::factory()->create())->post($action)->assertForbidden();
+        $this->actingAs($owner)->from($show)->post($action)->assertSessionHasErrors('applicationAnswers');
+        Queue::assertNothingPushed();
+
+        $owner->update(['application_profile' => $profile]);
+        $this->post($action)->assertRedirect($show);
+        $this->post($action)->assertRedirect($show);
+        $job = Queue::pushed(DraftApplicationAnswers::class)->sole();
+        $this->assertStringNotContainsString($profile, serialize($job));
+        $this->get($show)->assertInertia(fn (Assert $page) => $page->where('applicationAnswers.drafting', true));
+
+        $runner = $this->mock(CodingAgentRunner::class, function ($mock) use ($profile, $questions, $answers) {
+            $mock->shouldReceive('run')->twice()
+                ->withArgs(function (CodingAgent $agent, string $prompt, float $deadline, bool $browse, ?string $model) use ($profile, $questions) {
+                    $data = json_decode(Str::afterLast($prompt, "\n\n"), true);
+                    $this->assertSame($profile, $data['applicant_profile']);
+                    $this->assertSame($questions, $data['questions']);
+
+                    return $agent === CodingAgent::Codex && ! $browse && $model === 'codex-example';
+                })->andReturn(['answers' => $answers], ['answers' => ['Incomplete draft']]);
+        });
+        $job->handle($runner);
+
+        $this->assertStringNotContainsString($answers[0], $offer->refresh()->getRawOriginal('application_answer_draft'));
+        $this->assertArrayNotHasKey('application_answer_draft', $offer->toArray());
+        $this->get($show)->assertInertia(fn (Assert $page) => $page
+            ->where('applicationAnswers.answers', $answers)
+            ->where('applicationAnswers.drafting', false)
+            ->where('applicationAnswers.error', null));
+
+        $this->post($action)->assertRedirect($show);
+        Queue::pushed(DraftApplicationAnswers::class)->last()->handle($runner);
+        $this->get($show)->assertInertia(fn (Assert $page) => $page
+            ->where('applicationAnswers.answers', $answers)
+            ->where('applicationAnswers.error', 'Codex did not return one answer per question.'));
+        $this->assertDatabaseCount('job_application_events', 0);
     }
 
     public function test_filtered_pages_move_back_when_the_last_row_is_marked_sent(): void

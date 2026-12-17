@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { Form, Head, Link } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import PanelLayout from '../../components/PanelLayout.vue';
+import { usePollWhile } from '../../composables/usePollWhile';
 import ApplicationAction from './ApplicationAction.vue';
 import OfferReviewAction from './OfferReviewAction.vue';
 import { applicationStatuses, employmentLabel, locationLabel, salaryLabels, webLink, type Offer } from './offer';
@@ -10,6 +11,7 @@ const props = defineProps<{
     timezone: string;
     offer: Offer;
     coverLetter: string | null;
+    applicationAnswers: { answers: (string | null)[] | null; drafting: boolean; error: string | null };
     applicationHistory: {
         id: number;
         sent: boolean;
@@ -25,6 +27,7 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
     timeStyle: 'short',
     timeZone: props.timezone,
 }));
+usePollWhile(computed(() => props.applicationAnswers.drafting), ['applicationAnswers']);
 </script>
 
 <template>
@@ -88,8 +91,25 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                 <section v-if="offer.application?.questions?.length" class="application-questions" aria-labelledby="application-questions-heading">
                     <h3 id="application-questions-heading">Application questions</h3>
                     <ol>
-                        <li v-for="question in offer.application.questions" :key="question">{{ question }}</li>
+                        <li v-for="(question, index) in offer.application.questions" :key="question">
+                            {{ question }}
+                            <p v-if="applicationAnswers.answers" class="application-answer">
+                                {{ applicationAnswers.answers[index] ?? 'Your applicant profile needs more detail for this question.' }}
+                            </p>
+                        </li>
                     </ol>
+                    <Form
+                        :action="`/offers/${offer.id}/application-answers`" method="post"
+                        :options="{ preserveScroll: true }" v-slot="{ processing, errors }"
+                    >
+                        <p v-if="applicationAnswers.drafting" class="secondary" role="status">Drafting answers from your applicant profile…</p>
+                        <button v-else type="submit" class="button" :disabled="processing">
+                            {{ applicationAnswers.answers ? 'Redraft answers' : 'Draft answers' }}
+                        </button>
+                        <p v-if="errors.applicationAnswers || applicationAnswers.error" class="offer-error" role="alert">
+                            {{ errors.applicationAnswers ?? applicationAnswers.error }}
+                        </p>
+                    </Form>
                 </section>
                 <details v-if="applicationHistory.length" class="application-history">
                     <summary>Application history</summary>
