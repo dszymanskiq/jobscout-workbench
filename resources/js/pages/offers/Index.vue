@@ -6,9 +6,15 @@ import { usePollWhile } from '../../composables/usePollWhile';
 import ApplicationAction from './ApplicationAction.vue';
 import CoverLetterRow from './CoverLetterRow.vue';
 import OfferReviewAction from './OfferReviewAction.vue';
-import { employmentLabel, isGeneratingCoverLetter, locationLabel, salaryLabels, webLink, type Offer } from './offer';
+import { employmentLabel, isGeneratingCoverLetter, locationLabel, reviewStatusLabels, salaryLabels, webLink, type Offer, type ReviewStatus } from './offer';
 
-type Filters = { q: string; job_type: string; application: string };
+type Filters = {
+    q: string;
+    job_type: string;
+    application: string;
+    review_status: ReviewStatus | '';
+    sort: 'asc' | 'desc';
+};
 
 const props = defineProps<{
     timezone: string;
@@ -25,14 +31,20 @@ const props = defineProps<{
 
 const form = useForm({ ...props.filters });
 const page = usePage();
+const hasFilters = computed(() => Boolean(props.filters.q || props.filters.job_type || props.filters.application || props.filters.review_status));
 const hasPendingLetters = computed(() => props.offers.data.some((offer) => isGeneratingCoverLetter(offer.coverLetterStatus)));
 usePollWhile(hasPendingLetters, ['offers', 'queueWorkerOnline']);
 
 watch(() => props.filters, (filters) => form.defaults(filters).reset());
 
+function offersQuery({ sort, ...filters }: Filters) {
+    const query = Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== ''));
+
+    return sort === 'asc' ? { ...query, sort } : query;
+}
+
 function filterOffers() {
-    form.transform((data) => Object.fromEntries(Object.entries(data).filter(([, value]) => value !== '')))
-        .get('/offers');
+    form.transform(offersQuery).get('/offers');
 }
 
 const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
@@ -68,8 +80,15 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                         <option value="sent">Sent</option>
                     </select>
                 </div>
+                <div>
+                    <label for="offer-review">Review status</label>
+                    <select id="offer-review" v-model="form.review_status">
+                        <option value="">All review statuses</option>
+                        <option v-for="(label, value) in reviewStatusLabels" :key="value" :value="value">{{ label }}</option>
+                    </select>
+                </div>
                 <button class="button button-primary" type="submit" :disabled="form.processing">Filter</button>
-                <Link v-if="filters.q || filters.job_type || filters.application" href="/offers">Clear filters</Link>
+                <Link v-if="hasFilters" href="/offers">Clear filters</Link>
             </form>
 
             <p v-if="typeof page.flash.cover_letter_error === 'string'" class="offer-error" role="alert">{{ page.flash.cover_letter_error }}</p>
@@ -80,19 +99,26 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                     <table>
                         <thead>
                             <tr>
+                                <th scope="col" :aria-sort="filters.sort === 'asc' ? 'ascending' : 'descending'">
+                                    <Link
+                                        href="/offers" :data="offersQuery({ ...filters, sort: filters.sort === 'asc' ? 'desc' : 'asc' })"
+                                        :aria-label="filters.sort === 'asc' ? 'Sort by ID, newest first' : 'Sort by ID, oldest first'"
+                                        class="offer-sort" preserve-scroll
+                                    >ID <span aria-hidden="true">{{ filters.sort === 'asc' ? '↑' : '↓' }}</span></Link>
+                                </th>
                                 <th scope="col">Role and employer</th>
                                 <th scope="col">Job type</th>
                                 <th scope="col">Location</th>
                                 <th scope="col">Contract and pay</th>
                                 <th scope="col">Found / deadline</th>
                                 <th scope="col">Links</th>
-                                <th scope="col">Review</th>
                                 <th scope="col">Application</th>
                                 <th scope="col">Cover letter</th>
                             </tr>
                         </thead>
                         <tbody>
                             <tr v-for="offer in offers.data" :key="offer.id">
+                                <td>{{ offer.id }}</td>
                                 <th scope="row">
                                     <Link :href="`/offers/${offer.id}`">{{ offer.title }}</Link>
                                     <span class="secondary">{{ offer.employer }}</span>
@@ -114,12 +140,14 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                                         target="_blank" rel="noopener noreferrer"
                                     >Apply</a>
                                 </td>
-                                <td><OfferReviewAction :offer-id="offer.id" :review-status="offer.reviewStatus" /></td>
                                 <td class="offer-action-cell">
                                     <ApplicationAction :offer-id="offer.id" :sent="Boolean(offer.sentAt)" />
-                                    <span class="application-status" :class="{ 'is-sent': offer.sentAt }" aria-live="polite">
-                                        {{ offer.sentAt ? 'Sent' : 'Not sent' }}
-                                    </span>
+                                    <div class="application-statuses">
+                                        <span class="application-status" :class="{ 'is-sent': offer.sentAt }" aria-live="polite">
+                                            {{ offer.sentAt ? 'Sent' : 'Not sent' }}
+                                        </span>
+                                        <OfferReviewAction :offer-id="offer.id" :review-status="offer.reviewStatus" />
+                                    </div>
                                 </td>
                                 <td class="offer-action-cell">
                                     <CoverLetterRow
@@ -139,7 +167,7 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
             </template>
 
             <div v-else class="panel-card empty-state" role="status">
-                <p v-if="filters.q || filters.job_type || filters.application">No offers match these filters.</p>
+                <p v-if="hasFilters">No offers match these filters.</p>
                 <template v-else>
                     <p>No offers saved yet.</p>
                     <Link href="/">Run a job search from the dashboard</Link>

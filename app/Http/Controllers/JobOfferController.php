@@ -21,6 +21,7 @@ class JobOfferController extends Controller
     {
         $user = $request->user();
         $filters = $request->validated();
+        $sort = $filters['sort'] ?? 'desc';
 
         JobOffer::forUser($user)->expireInterruptedCoverLetters();
 
@@ -29,7 +30,8 @@ class JobOfferController extends Controller
                 $term = '%'.$filters['q'].'%';
                 $query->where(fn (Builder $text) => $text->whereLike('title', $term)->orWhereLike('employer', $term));
             })
-            ->when($filters['job_type'] ?? null, fn (Builder $query, $type) => $query->where('job_type_id', $type));
+            ->when($filters['job_type'] ?? null, fn (Builder $query, $type) => $query->where('job_type_id', $type))
+            ->when($filters['review_status'] ?? null, fn (Builder $query, $status) => $query->where('review_status', $status));
 
         $sent = fn (Builder $query) => $query->where('sent', true);
         match ($filters['application'] ?? null) {
@@ -38,7 +40,7 @@ class JobOfferController extends Controller
             default => null,
         };
 
-        $page = $offers->orderByDesc('admitted_at')->orderByDesc('id')->paginate(15)->appends($filters);
+        $page = $offers->orderBy('id', $sort)->paginate(15)->appends($filters);
 
         if ($page->currentPage() > $page->lastPage()) {
             return to_route('job-offers.index', [...$filters, 'page' => $page->lastPage()]);
@@ -52,6 +54,8 @@ class JobOfferController extends Controller
                 'q' => $filters['q'] ?? '',
                 'job_type' => isset($filters['job_type']) ? (string) $filters['job_type'] : '',
                 'application' => $filters['application'] ?? '',
+                'review_status' => $filters['review_status'] ?? '',
+                'sort' => $sort,
             ],
             'jobTypes' => fn () => JobType::withTrashed()
                 ->whereHas('offers', fn (Builder $query) => $query->forUser($user))

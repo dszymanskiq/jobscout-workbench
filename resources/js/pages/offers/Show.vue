@@ -35,7 +35,6 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                     <p>{{ offer.employer }}</p>
                 </div>
                 <div class="offer-links">
-                    <OfferReviewAction :offer-id="offer.id" :review-status="offer.reviewStatus" />
                     <a class="button" :href="webLink(offer.url)" target="_blank" rel="noopener noreferrer">Open listing</a>
                     <a
                         v-if="webLink(offer.application?.url)" class="button button-primary" :href="webLink(offer.application?.url)"
@@ -52,6 +51,7 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                 <div><dt>Deadline</dt><dd>{{ offer.deadline || '—' }}</dd></div>
                 <div><dt>Found</dt><dd><time :datetime="offer.admittedAt">{{ dateFormat.format(new Date(offer.admittedAt)) }}</time></dd></div>
                 <div><dt>Job source</dt><dd>{{ offer.source ?? '—' }}</dd></div>
+                <div><dt>Review status</dt><dd><OfferReviewAction :offer-id="offer.id" :review-status="offer.reviewStatus" /></dd></div>
                 <div v-if="offer.postingLanguage"><dt>Posting language</dt><dd>{{ languageNames.of(offer.postingLanguage) }}</dd></div>
                 <div><dt>Application route</dt><dd>{{ applicationStatuses[offer.application?.status ?? ''] ?? 'Unverified' }}</dd></div>
                 <div><dt>Search run</dt><dd><Link :href="`/search-runs/${offer.searchRunId}`">View search details</Link></dd></div>
