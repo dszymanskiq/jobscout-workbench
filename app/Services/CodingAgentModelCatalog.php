@@ -14,7 +14,7 @@ use Symfony\Component\Process\Exception\RuntimeException as ProcessRuntimeExcept
 use Symfony\Component\Process\InputStream;
 use Throwable;
 
-class CodingAgentModels
+class CodingAgentModelCatalog
 {
     public function __construct(private CodingAgentRunner $runner) {}
 

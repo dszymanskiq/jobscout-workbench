@@ -5,7 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\CodingAgent;
 use App\Http\Requests\SaveSearchSettingsRequest;
 use App\Http\Resources\SearchSettingsResource;
-use App\Services\CodingAgentModels;
+use App\Services\CodingAgentModelCatalog;
 use App\Services\QueueWorkerStatus;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,7 +17,7 @@ use Inertia\Response;
 
 class SearchSettingsController extends Controller
 {
-    public function edit(Request $request, QueueWorkerStatus $worker, CodingAgentModels $models): Response
+    public function edit(Request $request, QueueWorkerStatus $worker, CodingAgentModelCatalog $catalog): Response
     {
         $user = $request->user();
         $settings = $user->searchSettings()->firstOrNew();
@@ -36,7 +36,7 @@ class SearchSettingsController extends Controller
                 'installed' => ($agents[$agent->value] ?? false) === true,
             ], CodingAgent::cases()),
             'modelCatalogs' => fn () => collect(CodingAgent::cases())
-                ->mapWithKeys(fn (CodingAgent $agent) => [$agent->value => $models->state($agent)])->all(),
+                ->mapWithKeys(fn (CodingAgent $agent) => [$agent->value => $catalog->state($agent)])->all(),
             'coverLetterInstructions' => $user->cover_letter_instructions,
             'hasTemplate' => Storage::disk('local')->fileExists($user->coverLetterTemplatePath()),
         ]);
@@ -56,7 +56,7 @@ class SearchSettingsController extends Controller
         return to_route('settings.edit');
     }
 
-    public function refreshModels(Request $request, CodingAgent $agent, QueueWorkerStatus $worker, CodingAgentModels $models): RedirectResponse
+    public function refreshModels(Request $request, CodingAgent $agent, QueueWorkerStatus $worker, CodingAgentModelCatalog $catalog): RedirectResponse
     {
         Gate::authorize('update', $request->user()->searchSettings()->make());
 
@@ -64,7 +64,7 @@ class SearchSettingsController extends Controller
             throw ValidationException::withMessages(['agent_model' => $error]);
         }
 
-        $models->queueRefresh($agent);
+        $catalog->queueRefresh($agent);
 
         return to_route('settings.edit');
     }

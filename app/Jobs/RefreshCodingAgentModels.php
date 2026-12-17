@@ -3,7 +3,7 @@
 namespace App\Jobs;
 
 use App\Enums\CodingAgent;
-use App\Services\CodingAgentModels;
+use App\Services\CodingAgentModelCatalog;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
@@ -22,13 +22,13 @@ class RefreshCodingAgentModels implements ShouldQueue
         $this->onConnection('job-searches');
     }
 
-    public function handle(CodingAgentModels $models): void
+    public function handle(CodingAgentModelCatalog $catalog): void
     {
-        $models->refresh($this->agent);
+        $catalog->refresh($this->agent);
     }
 
     public function failed(): void
     {
-        app(CodingAgentModels::class)->failed($this->agent);
+        app(CodingAgentModelCatalog::class)->failed($this->agent);
     }
 }

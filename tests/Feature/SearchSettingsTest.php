@@ -5,7 +5,7 @@ namespace Tests\Feature;
 use App\Enums\CodingAgent;
 use App\Jobs\RefreshCodingAgentModels;
 use App\Models\User;
-use App\Services\CodingAgentModels;
+use App\Services\CodingAgentModelCatalog;
 use App\Services\QueueWorkerStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Queue\Events\Looping;
@@ -129,10 +129,10 @@ class SearchSettingsTest extends TestCase
         $this->post($url)->assertRedirectToRoute('settings.edit');
         $this->post($url)->assertRedirectToRoute('settings.edit');
 
-        $models = app(CodingAgentModels::class);
-        $this->assertTrue($models->state(CodingAgent::OpenCode)['refreshing']);
+        $catalog = app(CodingAgentModelCatalog::class);
+        $this->assertTrue($catalog->state(CodingAgent::OpenCode)['refreshing']);
         Process::assertNothingRan();
-        Queue::pushed(RefreshCodingAgentModels::class)->sole()->handle($models);
+        Queue::pushed(RefreshCodingAgentModels::class)->sole()->handle($catalog);
         Process::assertRan(fn ($process) => $process->command === [PHP_BINARY, 'models']);
 
         $this->get(route('settings.edit'))->assertInertia(fn (Assert $page) => $page

@@ -3,20 +3,20 @@
 namespace App\Http\Requests;
 
 use App\Enums\CodingAgent;
-use App\Services\CodingAgentModels;
+use App\Services\CodingAgentModelCatalog;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class SaveSearchSettingsRequest extends FormRequest
 {
-    public function rules(CodingAgentModels $models): array
+    public function rules(CodingAgentModelCatalog $catalog): array
     {
         return [
             'agent' => ['required', Rule::enum(CodingAgent::class)],
             'agent_model' => [
                 'bail', 'nullable', 'string', 'max:255',
-                function (string $attribute, string $model, Closure $fail) use ($models): void {
+                function (string $attribute, string $model, Closure $fail) use ($catalog): void {
                     $value = $this->input('agent');
                     $agent = is_string($value) ? CodingAgent::tryFrom($value) : null;
                     if ($agent === null) {
@@ -28,7 +28,7 @@ class SaveSearchSettingsRequest extends FormRequest
                         return;
                     }
 
-                    if (! in_array($model, array_column($models->state($agent)['models'], 'id'), true)) {
+                    if (! in_array($model, array_column($catalog->state($agent)['models'], 'id'), true)) {
                         $fail('Load the models for this coding agent and choose one from the list.');
                     }
                 },
