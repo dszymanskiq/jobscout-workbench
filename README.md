@@ -55,6 +55,8 @@ Open **Settings** to choose a coding agent and set the maximum number of offers 
 
 Model discovery uses Codex App Server, Hermes ACP, and the OpenCode `models` command. Use agent versions that support those commands if you want to choose a model.
 
+Use **Applicant profile** in Settings to save private notes about your experience and portfolio.
+
 ## Run job searches
 
 Select an agent and a maximum number of new offers under **Settings**. Install and sign in to the selected agent in the worker environment. Settings reports worker availability and whether the agent CLI is installed. The agent uses its configured login when a task runs.
@@ -73,6 +75,8 @@ For a separate deployment, supervise `php artisan queue:work job-searches --time
 Generate, regenerate, copy, and download cover letters from the Offers table. Drafts use the posting language stored as an ISO 639 code. If an offer has no saved language, enter the code on that row once, such as `pl` for Polish or `en` for English. The offer stores its current draft, which you can read from the offer details. PDF export uses the DOCX template uploaded in Settings. Use Hermes with `hermes chat --query-file` support and OpenCode with piped input support.
 
 Use a job board’s filtered listing URL as its starting URL or optional **Search URL**. The worker passes those URLs, the job profile, the offer cap, and the website scope to the selected agent. The agent navigates the sources, handles pagination, evaluates listings, and reports what it found and what it could access. Enabling broader scope instructs the agent to follow listing and application links to other public sites from the configured sources. Laravel saves the results and deduplicates by normalized listing URL.
+
+Offer details show any open-ended questions the agent finds in a public application form. The agent can inspect a form on the listing or open an **Apply** or **Join** control that reveals it.
 
 The agent needs a public-web tool on its worker. For Codex, install Playwright MCP (`npm install -g @playwright/mcp@0.0.87`) and Chrome, then put `playwright-mcp` on the worker’s `PATH` or set `SEARCH_BROWSER_EXECUTABLE`. Codex runs with `--dangerously-bypass-approvals-and-sandbox`. It opens an isolated browser for each run and uses its native live web tool when Playwright MCP is unavailable. Hermes uses its browser toolset. OpenCode runs with `--auto` and uses `webfetch` through its permission config. Coverage depends on the selected runtime’s ability to open the source.
 

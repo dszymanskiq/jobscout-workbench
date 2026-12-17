@@ -14,6 +14,10 @@ h1 {
     gap: 1.25rem;
 }
 
+.applicant-profile {
+    grid-column: 1 / -1;
+}
+
 .settings-card {
     display: grid;
     gap: 1.35rem;

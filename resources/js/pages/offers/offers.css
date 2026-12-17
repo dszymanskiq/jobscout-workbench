@@ -199,8 +199,23 @@ dd,
 }
 
 .offer-evidence > div + div,
+.application-questions,
 .application-history {
     margin-top: 1rem;
+}
+
+.application-questions h3 {
+    margin: 0;
+    font-size: 0.95rem;
+}
+
+.application-questions ol {
+    margin: 0.5rem 0 0;
+    padding-inline-start: 1.25rem;
+}
+
+.application-questions li + li {
+    margin-top: 0.4rem;
 }
 
 .application-history summary {

@@ -21,6 +21,7 @@ const props = defineProps<{
     modelCatalogs: Record<Agent['value'], ModelCatalog>;
     queueWorkerOnline: boolean;
     coverLetterInstructions: string | null;
+    applicationProfile: string | null;
     hasTemplate: boolean;
 }>();
 
@@ -57,6 +58,7 @@ usePollWhile(pendingCatalogs, modelProps);
 watchEffect(loadModels, { flush: 'post' });
 
 const instructions = useForm({ cover_letter_instructions: props.coverLetterInstructions ?? '' });
+const applicant = useForm({ application_profile: props.applicationProfile ?? '' });
 const template = useForm<{ template: File | null }>({ template: null });
 const fileInput = ref<HTMLInputElement | null>(null);
 
@@ -206,6 +208,33 @@ function uploadTemplate() {
                         <p v-if="typeof page.flash.template_error === 'string'" class="field-error" role="alert">{{ page.flash.template_error }}</p>
                     </form>
                 </section>
+
+                <form
+                    class="settings-card applicant-profile" aria-labelledby="applicant-profile-heading"
+                    @submit.prevent="applicant.put('/settings/application-profile', { preserveScroll: true })"
+                >
+                    <h2 id="applicant-profile-heading">Applicant profile</h2>
+                    <div class="field">
+                        <label for="application-profile">Experience and portfolio</label>
+                        <textarea
+                            id="application-profile" v-model="applicant.application_profile" class="field-control"
+                            rows="7" maxlength="8000" :aria-invalid="Boolean(applicant.errors.application_profile)"
+                            :aria-describedby="applicant.errors.application_profile ? 'applicant-profile-hint applicant-profile-error' : 'applicant-profile-hint'"
+                        ></textarea>
+                        <small id="applicant-profile-hint" class="hint">Use free text. Include relevant skills, specific results, and portfolio links with a short note about your role.</small>
+                        <small v-if="applicant.errors.application_profile" id="applicant-profile-error" class="field-error" role="alert">
+                            {{ applicant.errors.application_profile }}
+                        </small>
+                    </div>
+                    <footer class="actions">
+                        <button class="button button-primary" type="submit" :disabled="applicant.processing">
+                            {{ applicant.processing ? 'Saving…' : 'Save applicant profile' }}
+                        </button>
+                        <p v-if="typeof page.flash.application_profile_status === 'string' && !applicant.isDirty" class="status-message" role="status">
+                            {{ page.flash.application_profile_status }}
+                        </p>
+                    </footer>
+                </form>
             </div>
         </main>
     </PanelLayout>

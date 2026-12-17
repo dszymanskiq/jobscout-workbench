@@ -85,6 +85,12 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                     </div>
                     <ApplicationAction :offer="offer" />
                 </div>
+                <section v-if="offer.application?.questions?.length" class="application-questions" aria-labelledby="application-questions-heading">
+                    <h3 id="application-questions-heading">Application questions</h3>
+                    <ol>
+                        <li v-for="question in offer.application.questions" :key="question">{{ question }}</li>
+                    </ol>
+                </section>
                 <details v-if="applicationHistory.length" class="application-history">
                     <summary>Application history</summary>
                     <ul>

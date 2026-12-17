@@ -34,7 +34,7 @@ export type Offer = {
     location: { places?: Place | Place[]; requirements?: Region | Region[]; mode?: string | string[]; office_days?: string };
     employmentType: string | string[] | null;
     salary: Salary | Salary[] | null;
-    application: { status: string; url: string | null } | null;
+    application: { status: string; url: string | null; questions?: string[] } | null;
 };
 
 export function isGeneratingCoverLetter(status: Offer['coverLetterStatus']) {

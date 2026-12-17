@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\CodingAgent;
+use App\Http\Requests\SaveApplicationProfileRequest;
 use App\Http\Requests\SaveSearchSettingsRequest;
 use App\Http\Resources\SearchSettingsResource;
 use App\Services\CodingAgentModelCatalog;
@@ -38,6 +39,7 @@ class SearchSettingsController extends Controller
             'modelCatalogs' => fn () => collect(CodingAgent::cases())
                 ->mapWithKeys(fn (CodingAgent $agent) => [$agent->value => $catalog->state($agent)])->all(),
             'coverLetterInstructions' => $user->cover_letter_instructions,
+            'applicationProfile' => fn () => $user->application_profile,
             'hasTemplate' => Storage::disk('local')->fileExists($user->coverLetterTemplatePath()),
         ]);
     }
@@ -65,6 +67,15 @@ class SearchSettingsController extends Controller
         }
 
         $catalog->queueRefresh($agent);
+
+        return to_route('settings.edit');
+    }
+
+    public function updateApplicationProfile(SaveApplicationProfileRequest $request): RedirectResponse
+    {
+        $request->user()->update($request->validated());
+
+        Inertia::flash('application_profile_status', 'Applicant profile saved.');
 
         return to_route('settings.edit');
     }

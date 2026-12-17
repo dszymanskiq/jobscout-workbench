@@ -51,6 +51,9 @@ class JobSearchAgentTest extends TestCase
             $instructions = json_decode(str($prompt)->afterLast("\n\n")->value(), true);
             $this->assertStringContainsString("Follow the source's pagination", $prompt);
             $this->assertStringContainsString('Stay on the configured sites', $prompt);
+            $this->assertStringContainsString('inline on the listing or behind a navigation control such as Apply or Join', $prompt);
+            $this->assertStringContainsString('leave all fields blank', $prompt);
+            $this->assertStringContainsString('contract type, and expected salary', $prompt);
             $this->assertSame('https://board.example/jobs?category=php', $instructions['sources'][0]['starting_url']);
             $this->assertStringContainsString('job type named in job_type.name', $prompt);
             $this->assertSame($run->profile, $instructions['job_type']);
