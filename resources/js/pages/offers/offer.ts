@@ -6,7 +6,6 @@ type Salary = {
 };
 export const reviewStatusLabels = {
     incoming: 'Incoming',
-    interested: 'Interested',
     skipped: 'Skipped',
     archived: 'Archived',
 } as const;
