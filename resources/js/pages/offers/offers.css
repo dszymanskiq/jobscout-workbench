@@ -123,15 +123,21 @@ tbody th {
     min-width: 10.5rem;
 }
 
-.offer-action-cell :deep(.button) {
+.offer-action-cell :deep(.button:not(.review-trigger)) {
     width: 100%;
     padding-inline: 0.55rem;
     white-space: nowrap;
 }
 
-.application-status {
-    display: inline-block;
+.application-statuses {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
     margin-top: 0.35rem;
+}
+
+.application-status {
     border-radius: 1rem;
     padding: 0.18rem 0.55rem;
     background: #edf2eb;
