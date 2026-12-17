@@ -11,8 +11,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-#[Fillable(['name', 'email', 'password', 'cover_letter_instructions'])]
-#[Hidden(['password', 'remember_token', 'cover_letter_instructions'])]
+#[Fillable(['name', 'email', 'password', 'cover_letter_instructions', 'application_profile'])]
+#[Hidden(['password', 'remember_token', 'cover_letter_instructions', 'application_profile'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */

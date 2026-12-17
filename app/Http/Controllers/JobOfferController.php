@@ -66,12 +66,20 @@ class JobOfferController extends Controller
     public function show(JobOffer $jobOffer): Response
     {
         $jobOffer->load(['jobType', 'latestApplicationEvent']);
+        $draft = $jobOffer->application_answer_draft;
+        $drafting = $jobOffer->draftingApplicationAnswers();
 
         Inertia::encryptHistory();
 
         return Inertia::render('offers/Show', [
             'offer' => JobOfferResource::make($jobOffer)->resolve(),
             'coverLetter' => $jobOffer->cover_letter_body,
+            'applicationAnswers' => [
+                'answers' => $draft['answers'] ?? null,
+                'drafting' => $drafting,
+                'error' => $draft['error'] ?? (isset($draft['attempt']) && ! $drafting
+                    ? 'Answer drafting was interrupted. Try drafting answers again.' : null),
+            ],
             'applicationHistory' => $jobOffer->applicationEvents()->latest('id')->get()->map(
                 fn (JobApplicationEvent $event) => [
                     'id' => $event->id,

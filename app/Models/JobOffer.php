@@ -16,11 +16,11 @@ use Illuminate\Support\Facades\Date;
 
 #[Fillable([
     'job_type_id', 'title', 'employer', 'listing_url', 'url_hash',
-    'evidence', 'admitted_at', 'review_status',
+    'evidence', 'admitted_at', 'review_status', 'application_answer_draft',
     'cover_letter_body', 'cover_letter_version', 'cover_letter_attempt',
     'cover_letter_status', 'cover_letter_error', 'cover_letter_started_at',
 ])]
-#[Hidden(['cover_letter_body', 'cover_letter_attempt'])]
+#[Hidden(['cover_letter_body', 'cover_letter_attempt', 'application_answer_draft'])]
 class JobOffer extends Model
 {
     public const COVER_LETTER_TIMEOUT = 120;
@@ -50,6 +50,16 @@ class JobOffer extends Model
     public function postingLanguage(): ?string
     {
         return PostingLanguage::code($this->evidence['posting_language'] ?? null);
+    }
+
+    public function applicationQuestions(): array
+    {
+        return $this->evidence['application']['questions'] ?? [];
+    }
+
+    public function draftingApplicationAnswers(): bool
+    {
+        return ($this->application_answer_draft['requested_at'] ?? 0) > now()->subMinutes(10)->timestamp;
     }
 
     #[Scope]
@@ -85,6 +95,7 @@ class JobOffer extends Model
             'evidence' => 'array',
             'admitted_at' => 'datetime',
             'review_status' => JobOfferReviewStatus::class,
+            'application_answer_draft' => 'encrypted:array',
             'cover_letter_body' => 'encrypted',
             'cover_letter_started_at' => 'datetime',
         ];

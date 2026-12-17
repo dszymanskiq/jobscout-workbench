@@ -100,6 +100,7 @@ class JobSearch
         }
 
         $application = is_array($candidate['application'] ?? null) ? $candidate['application'] : [];
+        $questions = $application['questions'] ?? [];
 
         return [
             'title' => $title,
@@ -118,6 +119,10 @@ class JobSearch
             'application' => [
                 'status' => $this->text($application['status'] ?? null, 40) ?? 'unverified',
                 'url' => $this->listingUrl($application['url'] ?? null, stripTracking: false),
+                'questions' => collect(is_array($questions) && array_is_list($questions) ? $questions : [])
+                    ->map(fn (mixed $question) => $this->text($question, 2000))
+                    ->filter(fn (?string $question) => $question !== null)
+                    ->uniqueStrict()->values()->all(),
             ],
         ];
     }

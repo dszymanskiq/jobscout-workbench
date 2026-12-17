@@ -84,7 +84,17 @@ class JobSearchTest extends TestCase
             'follow_up' => '<b>Confirm office frequency.</b>',
             'posting_language' => '<b>PL</b>',
             'salary' => ['currency' => '<b>PLN</b>', 'value' => ['minValue' => 100, 'unitText' => '<i>HOUR</i>']],
-            'application' => ['status' => 'unverified', 'url' => 'ftp://board.example/apply'],
+            'application' => [
+                'status' => 'interactive_button',
+                'url' => 'ftp://board.example/apply',
+                'questions' => [
+                    '<b>Dlaczego chcesz dołączyć do naszego zespołu?</b>',
+                    'Opisz swój projekt w Laravelu.',
+                    '  Opisz swój projekt w Laravelu.  ',
+                    '',
+                    ['value' => 'Ignore malformed questions'],
+                ],
+            ],
         ];
         $agent = Mockery::mock(JobSearchAgent::class);
         $agent->shouldReceive('executable')->once()->with(CodingAgent::Codex)->andReturn('/agent');
@@ -116,8 +126,12 @@ class JobSearchTest extends TestCase
         $this->assertSame('PLN', $offer->evidence['salary']['currency']);
         $this->assertSame(100, $offer->evidence['salary']['value']['minValue']);
         $this->assertSame('HOUR', $offer->evidence['salary']['value']['unitText']);
-        $this->assertSame('unverified', $offer->evidence['application']['status']);
+        $this->assertSame('interactive_button', $offer->evidence['application']['status']);
         $this->assertNull($offer->evidence['application']['url']);
+        $this->assertSame([
+            'Dlaczego chcesz dołączyć do naszego zespołu?',
+            'Opisz swój projekt w Laravelu.',
+        ], $offer->evidence['application']['questions']);
         $this->assertSame('limit_reached', $run->refresh()->finish_reason);
         $this->assertSame(2, $run->coverage[0]['admitted']);
         $this->assertSame(1, $run->coverage[0]['duplicates']);
