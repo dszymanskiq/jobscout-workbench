@@ -40,7 +40,6 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'cover_letter_instructions' => 'encrypted',
-            'application_profile' => 'encrypted',
         ];
     }
 }

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Crypt;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -27,7 +28,7 @@ class ApplicationProfileTest extends TestCase
 
         $owner->refresh();
         $this->assertSame($text, $owner->application_profile);
-        $this->assertNotSame($text, $owner->getRawOriginal('application_profile'));
+        $this->assertSame($text, $owner->getRawOriginal('application_profile'));
         $this->assertArrayNotHasKey('application_profile', $owner->toArray());
 
         $this->get(route('settings.edit'))
@@ -54,5 +55,19 @@ class ApplicationProfileTest extends TestCase
             ->assertSessionMissing('_old_input.application_profile');
 
         $this->assertSame('Built a billing API.', $owner->fresh()->application_profile);
+    }
+
+    public function test_existing_encrypted_profiles_are_preserved_by_the_plain_text_migration(): void
+    {
+        $text = "Zbudowałem API do faktur.\nPortfolio https://portfolio.example/billing";
+        $owner = User::factory()->create(['application_profile' => Crypt::encryptString($text)]);
+        $migration = require database_path('migrations/2026_12_17_130000_store_application_profiles_as_plain_text.php');
+
+        $migration->up();
+        $migration->up();
+        $this->assertSame($text, $owner->fresh()->application_profile);
+
+        $migration->down();
+        $this->assertSame($text, Crypt::decryptString($owner->fresh()->application_profile));
     }
 }
