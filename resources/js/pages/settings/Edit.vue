@@ -37,9 +37,17 @@ const requestingCatalog = ref<Agent['value'] | null>(null);
 const catalogErrors = reactive<Partial<Record<Agent['value'], string>>>({});
 const modelProps = ['modelCatalogs', 'queueWorkerOnline', 'agents'];
 const pendingCatalogs = computed(() => Object.values(props.modelCatalogs).some((entry) => entry.refreshing));
-const modelsLoading = computed(() => catalog.value?.refreshing || requestingCatalog.value === selectedAgent.value?.value);
 const modelLoadError = computed(() => selectedAgent.value ? catalogErrors[selectedAgent.value.value] ?? catalog.value?.error : null);
 const selectedModelMissing = computed(() => form.agent_model && !catalog.value?.models.some((model) => model.id === form.agent_model));
+const modelStatus = computed(() => {
+    const agent = selectedAgent.value;
+    if (!agent) return '';
+    if (!props.queueWorkerOnline) return 'Queue worker unavailable. Start it to load models.';
+    if (!agent.installed) return `Install the ${agent.label} CLI on the queue worker to load its models.`;
+    if (catalog.value?.refreshing || requestingCatalog.value === agent.value) return `Loading models from ${agent.label}…`;
+
+    return catalog.value?.models.length ? `Model list loaded from ${agent.label}.` : '';
+});
 
 watch(() => form.agent, (agent) => {
     form.agent_model = agent === props.settings.agent ? props.settings.agent_model ?? '' : '';
@@ -104,17 +112,13 @@ function uploadTemplate() {
                             <select
                                 id="agent" v-model="form.agent" class="field-control" required
                                 :aria-invalid="Boolean(form.errors.agent)"
-                                :aria-describedby="form.errors.agent ? 'agent-status agent-error' : 'agent-status'"
+                                :aria-describedby="form.errors.agent ? 'agent-error' : undefined"
                             >
                                 <option value="" disabled>Choose an agent</option>
                                 <option v-for="agent in agents" :key="agent.value" :value="agent.value">{{ agent.label }}</option>
                             </select>
                         </div>
-                        <small id="agent-status" class="hint" aria-live="polite">
-                            <template v-if="!queueWorkerOnline">Queue worker unavailable.</template>
-                            <template v-else-if="selectedAgent?.installed">{{ selectedAgent.label }} CLI is installed on the queue worker.</template>
-                            <template v-else-if="selectedAgent">Install {{ selectedAgent.label }} on the queue worker.</template>
-                        </small>
+                        <small v-if="!selectedAgent && !queueWorkerOnline" class="hint" role="status">Queue worker unavailable.</small>
                         <small v-if="form.errors.agent" id="agent-error" class="field-error">{{ form.errors.agent }}</small>
                     </div>
 
@@ -124,7 +128,7 @@ function uploadTemplate() {
                             <select
                                 id="agent-model" v-model="form.agent_model" class="field-control"
                                 :aria-invalid="Boolean(form.errors.agent_model)"
-                                :aria-describedby="form.errors.agent_model ? 'model-error' : undefined"
+                                :aria-describedby="form.errors.agent_model ? 'model-status model-error' : 'model-status'"
                             >
                                 <option value="">Agent default</option>
                                 <option v-if="selectedModelMissing" :value="form.agent_model">{{ form.agent_model }} (previous selection)</option>
@@ -133,8 +137,8 @@ function uploadTemplate() {
                                 </option>
                             </select>
                         </div>
-                        <small v-if="modelsLoading" class="hint" role="status">Loading models from {{ selectedAgent.label }}…</small>
-                        <small v-else-if="modelLoadError" class="field-error" role="alert">{{ modelLoadError }}</small>
+                        <small id="model-status" class="hint" role="status">{{ modelStatus }}</small>
+                        <small v-if="modelLoadError && !catalog?.refreshing && requestingCatalog !== selectedAgent.value" class="field-error" role="alert">{{ modelLoadError }}</small>
                         <small v-if="form.errors.agent_model" id="model-error" class="field-error" role="alert">{{ form.errors.agent_model }}</small>
                     </div>
 
