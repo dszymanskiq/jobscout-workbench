@@ -5,6 +5,7 @@ import PanelLayout from '../../components/PanelLayout.vue';
 import { usePollWhile } from '../../composables/usePollWhile';
 import ApplicationAction from './ApplicationAction.vue';
 import CoverLetterRow from './CoverLetterRow.vue';
+import OfferReviewAction from './OfferReviewAction.vue';
 import { employmentLabel, isGeneratingCoverLetter, locationLabel, salaryLabels, webLink, type Offer } from './offer';
 
 type Filters = { q: string; job_type: string; application: string };
@@ -85,6 +86,7 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                                 <th scope="col">Contract and pay</th>
                                 <th scope="col">Found / deadline</th>
                                 <th scope="col">Links</th>
+                                <th scope="col">Review</th>
                                 <th scope="col">Application</th>
                                 <th scope="col">Cover letter</th>
                             </tr>
@@ -112,6 +114,7 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                                         target="_blank" rel="noopener noreferrer"
                                     >Apply</a>
                                 </td>
+                                <td><OfferReviewAction :offer-id="offer.id" :review-status="offer.reviewStatus" /></td>
                                 <td class="offer-action-cell">
                                     <ApplicationAction :offer-id="offer.id" :sent="Boolean(offer.sentAt)" />
                                     <span class="application-status" :class="{ 'is-sent': offer.sentAt }" aria-live="polite">

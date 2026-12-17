@@ -27,6 +27,7 @@ class JobOfferResource extends JsonResource
             'published' => $this->evidence['published'] ?? null,
             'admittedAt' => $this->admitted_at->toIso8601String(),
             'application' => $this->evidence['application'] ?? null,
+            'reviewStatus' => $this->review_status->value,
             'sentAt' => $this->whenLoaded('latestApplicationEvent', fn ($event) => $event->sent ? $event->created_at->toIso8601String() : null),
             'postingLanguage' => $this->postingLanguage(),
             'coverLetterVersion' => $this->cover_letter_version,

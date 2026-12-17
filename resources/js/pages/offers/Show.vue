@@ -3,6 +3,7 @@ import { Head, Link } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import PanelLayout from '../../components/PanelLayout.vue';
 import ApplicationAction from './ApplicationAction.vue';
+import OfferReviewAction from './OfferReviewAction.vue';
 import { applicationStatuses, employmentLabel, locationLabel, salaryLabels, webLink, type Offer } from './offer';
 
 const props = defineProps<{
@@ -34,6 +35,7 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                     <p>{{ offer.employer }}</p>
                 </div>
                 <div class="offer-links">
+                    <OfferReviewAction :offer-id="offer.id" :review-status="offer.reviewStatus" />
                     <a class="button" :href="webLink(offer.url)" target="_blank" rel="noopener noreferrer">Open listing</a>
                     <a
                         v-if="webLink(offer.application?.url)" class="button button-primary" :href="webLink(offer.application?.url)"
