@@ -9,6 +9,7 @@ use App\Services\CodingAgentException;
 use App\Support\JobListingUrl;
 use App\Support\PostingLanguage;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -20,16 +21,14 @@ class JobSearch
     {
         $deadline = microtime(true) + 275;
         $remaining = $run->max_results - $run->offers()->count();
-        $coverage = $run->initialCoverage();
-
         if ($remaining <= 0) {
-            $this->finish($run, $coverage, 'limit_reached');
+            $this->finish($run, reason: 'limit_reached');
 
             return;
         }
 
         if ($this->agent->executable($run->agent) === null) {
-            $this->finish($run, $coverage, 'agent_unavailable', 'failed');
+            $this->finish($run, reason: 'agent_unavailable', status: 'failed');
 
             return;
         }
@@ -41,55 +40,73 @@ class JobSearch
         try {
             $report = $this->agent->search($run, $knownUrls, $remaining, $deadline);
         } catch (CodingAgentException $exception) {
-            $timedOut = microtime(true) >= $deadline;
-            if ($coverage !== []) {
-                $coverage[0]['status'] = 'partial';
-                $coverage[0]['notes'][] = $exception->getMessage();
-            }
-
-            $this->finish($run, $coverage, $timedOut ? 'time_budget' : 'agent_failure', $timedOut ? 'completed' : 'failed');
+            $timedOut = $exception->getPrevious() instanceof ProcessTimedOutException || microtime(true) >= $deadline;
+            $this->finish(
+                $run,
+                reason: $timedOut ? 'time_budget' : 'agent_failure',
+                status: $timedOut ? 'completed' : 'failed',
+                error: $exception->getMessage(),
+            );
 
             return;
         }
 
-        $coverage = $this->reportedCoverage($coverage, $report['sources'] ?? []);
-
-        foreach ($report['offers'] as $candidate) {
-            if ($remaining === 0) {
-                break;
-            }
-
-            if (! is_array($candidate)) {
-                continue;
-            }
-
-            $source = $this->sourceIndex($candidate, $coverage);
-            $offer = $this->offer($candidate, $coverage[$source]['name'] ?? null);
-            if ($offer === null) {
-                if ($source !== null) {
-                    $coverage[$source]['unverified']++;
-                }
-
-                continue;
-            }
-
-            if ($this->admit($run, $offer)) {
-                $remaining--;
-                if ($source !== null) {
-                    $coverage[$source]['admitted']++;
-                }
-            } elseif ($source !== null) {
-                $coverage[$source]['duplicates']++;
-            }
+        if (! empty($report['offers'])) {
+            $this->saveOffers($run, $report['offers']);
         }
 
-        $reason = match (true) {
-            $remaining === 0 => 'limit_reached',
-            collect($coverage)->every(fn (array $source) => $source['status'] === 'exhausted') => 'sources_exhausted',
-            default => 'partial_coverage',
-        };
+        $this->finish($run, $report['sources'] ?? []);
+    }
 
-        $this->finish($run, $coverage, $reason);
+    /**
+     * @return array{results: list<string>, remaining: int}|null
+     */
+    public function saveOffers(JobSearchRun $run, array $candidates, bool $requireSource = false): ?array
+    {
+        return DB::transaction(function () use ($run, $candidates, $requireSource): ?array {
+            if ($run->user_id !== null) {
+                // Serialize duplicate checks and inserts across this user's search runs.
+                User::whereKey($run->user_id)->lockForUpdate()->first(['id']);
+            }
+            $locked = JobSearchRun::lockForUpdate()->findOrFail($run->id);
+
+            if ($locked->status !== 'running') {
+                return null;
+            }
+
+            $coverage = $locked->coverage ?? $locked->initialCoverage();
+            $remaining = max(0, $locked->max_results - $locked->offers()->count());
+            $results = [];
+            foreach ($candidates as $candidate) {
+                $candidate = is_array($candidate) ? $candidate : [];
+                $source = $this->sourceIndex($candidate, $coverage);
+                $offer = $requireSource && $source === null ? null : $this->offer($candidate, $coverage[$source]['name'] ?? null);
+                $result = match (true) {
+                    $remaining === 0 => 'limit_reached',
+                    $offer === null => 'invalid',
+                    default => $this->admit($locked, $offer) ? 'saved' : 'duplicate',
+                };
+                $results[] = $result;
+                if ($result === 'saved') {
+                    $remaining--;
+                }
+                if ($source === null || $result === 'limit_reached') {
+                    continue;
+                }
+
+                $coverage[$source]['status'] = $remaining === 0 ? 'limit_reached' : 'searching';
+                $count = match ($result) {
+                    'saved' => 'admitted',
+                    'duplicate' => 'duplicates',
+                    'invalid' => 'unverified',
+                };
+                $coverage[$source][$count]++;
+            }
+
+            $locked->update(['coverage' => $coverage]);
+
+            return ['results' => $results, 'remaining' => $remaining];
+        }, attempts: 3);
     }
 
     private function offer(array $candidate, ?string $source): ?array
@@ -102,6 +119,13 @@ class JobSearch
 
         $application = is_array($candidate['application'] ?? null) ? $candidate['application'] : [];
         $questions = $application['questions'] ?? [];
+        $deadline = $candidate['deadline'] ?? null;
+        $deadlineEvidence = $this->text($candidate['deadline_evidence'] ?? null, 1000);
+        if ($deadlineEvidence === null || ! is_string($deadline)
+            || ! preg_match('/\A([0-9]{4})-([0-9]{2})-([0-9]{2})\z/', $deadline, $date)
+            || ! checkdate((int) $date[2], (int) $date[3], (int) $date[1])) {
+            $deadline = $deadlineEvidence = null;
+        }
 
         return [
             'title' => $title,
@@ -112,7 +136,8 @@ class JobSearch
             'fit' => $this->text($candidate['fit'] ?? null, 500),
             'follow_up' => $this->text($candidate['follow_up'] ?? null, 1000),
             'published' => $this->text($candidate['published'] ?? null, 100),
-            'deadline' => $this->text($candidate['deadline'] ?? null, 100),
+            'deadline' => $deadline,
+            'deadline_evidence' => $deadlineEvidence,
             'posting_language' => PostingLanguage::code($this->text($candidate['posting_language'] ?? null, 80)),
             'location' => $this->details((array) ($candidate['location'] ?? [])),
             'employment_type' => $this->details($candidate['employment_type'] ?? null),
@@ -139,9 +164,10 @@ class JobSearch
 
             $coverage[$index]['status'] = in_array($report['status'] ?? null, $statuses, true) ? $report['status'] : 'partial';
 
-            foreach (['pages', 'reviewed', 'unverified'] as $count) {
+            foreach (['pages', 'reviewed'] as $count) {
                 $coverage[$index][$count] = max(0, is_int($report[$count] ?? null) ? $report[$count] : 0);
             }
+            $coverage[$index]['unverified'] += max(0, is_int($report['unverified'] ?? null) ? $report['unverified'] : 0);
 
             foreach (array_slice((array) ($report['notes'] ?? []), 0, 5) as $note) {
                 if (($text = $this->text($note, 500)) !== null) {
@@ -163,13 +189,6 @@ class JobSearch
                         'reason' => $reason,
                     ];
                 }
-            }
-        }
-
-        foreach ($coverage as $index => $source) {
-            if ($source['status'] === 'pending') {
-                $coverage[$index]['status'] = 'partial';
-                $coverage[$index]['notes'][] = 'The agent did not report coverage for this source.';
             }
         }
 
@@ -215,52 +234,68 @@ class JobSearch
 
     private function admit(JobSearchRun $run, array $offer): bool
     {
+        if ($run->user_id !== null) {
+            [$match] = JobOfferDuplicates::check($run->user_id, [[
+                'url' => $offer['url'],
+                'application_url' => $offer['application']['url'],
+            ]]);
+            if ($match['status'] === 'already_saved') {
+                return false;
+            }
+        }
+
         try {
-            return DB::transaction(function () use ($run, $offer): bool {
-                if ($run->user_id !== null) {
-                    // Serialize identity checks and inserts across this user's search runs.
-                    User::whereKey($run->user_id)->lockForUpdate()->first(['id']);
-                }
-                $locked = JobSearchRun::lockForUpdate()->findOrFail($run->id);
-
-                if ($locked->status !== 'running' || $locked->offers()->count() >= $locked->max_results) {
-                    return false;
-                }
-
-                if ($locked->user_id !== null) {
-                    [$match] = JobOfferDuplicates::check($locked->user_id, [[
-                        'url' => $offer['url'],
-                        'application_url' => $offer['application']['url'],
-                    ]]);
-                    if ($match['status'] === 'already_saved') {
-                        return false;
-                    }
-                }
-
-                $locked->offers()->create([
-                    'job_type_id' => $run->job_type_id,
-                    'title' => $offer['title'],
-                    'employer' => $offer['employer'],
-                    'listing_url' => $offer['url'],
-                    'url_hash' => hash('sha256', $offer['url']),
-                    'evidence' => $offer,
-                    'admitted_at' => now(),
-                ]);
-
-                return true;
-            }, attempts: 3);
+            $run->offers()->create([
+                'job_type_id' => $run->job_type_id,
+                'title' => $offer['title'],
+                'employer' => $offer['employer'],
+                'listing_url' => $offer['url'],
+                'url_hash' => hash('sha256', $offer['url']),
+                'evidence' => $offer,
+                'admitted_at' => now(),
+            ]);
         } catch (UniqueConstraintViolationException) {
             return false;
         }
+
+        return true;
     }
 
-    private function finish(JobSearchRun $run, array $coverage, string $reason, string $status = 'completed'): void
-    {
-        $run->update([
-            'status' => $status,
-            'finish_reason' => $reason,
-            'coverage' => $coverage,
-            'finished_at' => now(),
-        ]);
+    private function finish(
+        JobSearchRun $run,
+        mixed $reports = [],
+        ?string $reason = null,
+        string $status = 'completed',
+        ?string $error = null,
+    ): void {
+        DB::transaction(function () use ($run, $reports, $reason, $status, $error): void {
+            $locked = JobSearchRun::lockForUpdate()->findOrFail($run->id);
+            if ($locked->status !== 'running') {
+                return;
+            }
+
+            $coverage = $this->reportedCoverage($locked->coverage ?? $locked->initialCoverage(), $reports);
+            foreach ($coverage as &$source) {
+                if (in_array($source['status'], ['pending', 'searching'], true)) {
+                    $source['status'] = 'partial';
+                    $source['notes'][] = 'The agent did not report coverage for this source.';
+                }
+            }
+            unset($source);
+            if ($error !== null && $coverage !== []) {
+                $coverage[0]['notes'] = [$error, ...$coverage[0]['notes']];
+            }
+
+            $locked->update([
+                'status' => $status,
+                'finish_reason' => $reason ?? match (true) {
+                    $locked->offers()->count() >= $locked->max_results => 'limit_reached',
+                    collect($coverage)->every(fn (array $source) => $source['status'] === 'exhausted') => 'sources_exhausted',
+                    default => 'partial_coverage',
+                },
+                'coverage' => $coverage,
+                'finished_at' => now(),
+            ]);
+        }, attempts: 3);
     }
 }

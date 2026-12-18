@@ -27,11 +27,12 @@ class JobSearchAgent
         }
 
         $result = $this->runner->run($run->agent, $prompt, $deadline, browse: true, model: $run->agent_model, searchToolsUrl: $toolsUrl);
-        if (! is_array($result['offers'] ?? null) || ! array_is_list($result['offers'])) {
+        $requiredField = $toolsUrl === null ? 'offers' : 'sources';
+        if (! is_array($result[$requiredField] ?? null) || ! array_is_list($result[$requiredField])) {
             throw new CodingAgentException("{$run->agent->name} did not return a readable search result.");
         }
 
-        return $result;
+        return $toolsUrl === null ? $result : ['sources' => $result['sources']];
     }
 
     private function searchToolsUrl(JobSearchRun $run, float $deadline): ?string
@@ -50,11 +51,34 @@ class JobSearchAgent
         );
     }
 
-    private function instructions(JobSearchRun $run, array $knownUrls, int $remaining, float $deadline, bool $hasDuplicateTool): string
+    private function instructions(JobSearchRun $run, array $knownUrls, int $remaining, float $deadline, bool $hasSearchTools): string
     {
-        $duplicateInstructions = $hasDuplicateTool ? <<<'PROMPT'
+        $duplicateInstructions = $hasSearchTools ? <<<'PROMPT'
 Batch-check listing URLs with check_job_duplicates as soon as you have them, before opening listings when possible. Include visible titles and employers. Recheck with any vacancy-specific application_url before collecting questions. Skip already_saved. Verify possible_duplicate and record unresolved matches as review leads.
 PROMPT : '';
+
+        $sourceExample = '{"source": 0, "status": "exhausted", "pages": 2, "reviewed": 5, "unverified": 1, "notes": [], "leads": []}';
+        $offerExample = <<<'JSON'
+{
+    "source": 0, "url": "https://example.com/jobs/123", "title": "Developer", "employer": "Company",
+    "description": "Relevant duties from the listing.", "fit": "Why this role and location fit the profile.",
+    "follow_up": "Important details the applicant should confirm, if any.",
+    "posting_language": "pl",
+    "location": {"places": [{"address": {"addressLocality": "Warsaw", "addressCountry": "PL"}}], "mode": "TELECOMMUTE", "requirements": [{"name": "Poland"}]},
+    "employment_type": ["CONTRACTOR"], "salary": {"currency": "PLN", "value": {"minValue": 100, "maxValue": 140, "unitText": "HOUR"}},
+    "published": "2026-01-01", "deadline": "2026-02-01", "deadline_evidence": "Apply by 1 February 2026.",
+    "application": {"status": "interactive_button", "questions": ["Dlaczego chcesz dołączyć do naszego zespołu?"]}
+}
+JSON;
+
+        $outputInstructions = $hasSearchTools ? <<<PROMPT
+Search sources in the listed order. Keep paging after pages with only duplicates. Move to the next source once the current one is exhausted or unavailable.
+Call save_job_offers as soon as offers are verified, individually or in batches of up to five. Only saved results use a slot. Use the receipt's remaining count. Continue after duplicates or invalid offers while slots remain. Stop browsing immediately at zero remaining or when all sources have been checked.
+Before time_budget_seconds runs out, return only {"sources": [$sourceExample]} with the actual coverage. Mark the source where you hit the cap as limit_reached and unvisited sources as skipped. Include partial progress if time is short. Use unverified for offers you could not verify before submission.
+PROMPT : <<<PROMPT
+Stop at max_offers unique verified offers or when sources are exhausted. Return partial results before time_budget_seconds runs out.
+Return only {"offers": [$offerExample], "sources": [$sourceExample]} with your actual results.
+PROMPT;
 
         $prompt = <<<PROMPT
 Search public listings for job_type.name from the exact configured starting URLs and filters. Follow the source's pagination or load-more controls.
@@ -65,27 +89,15 @@ $duplicateInstructions
 Open listings to verify that they are active and fit job_type.criteria. Treat each nonempty line in job_type.location_rules as an accepted location alternative. Apply job_type.exclusions.
 For qualifying offers, look for a public application form inline or behind a control such as Apply or Join. Reveal the form and leave all fields blank. Stop before sending information, signing in, or taking account actions. Keep otherwise verified offers if a form is missing or inaccessible.
 In application.questions, copy the exact wording, language, and order of prompts requiring an original written answer from short text fields and text areas. Skip routine fields for name, date of birth, contact details, contract type, and expected salary, plus file uploads, checkboxes, and preset choices. Omit questions if none are visible.
-Use the canonical listing URL and preserve vacancy-identifying parameters. Stop at max_offers unique verified offers or when sources are exhausted. Return partial results before time_budget_seconds runs out.
-Return only JSON with offers and sources. Use zero-based source indices, report evidence and inaccessible pages, and record unavailable or skipped sources. Omit unknown optional fields.
+Use the canonical listing URL and preserve vacancy-identifying parameters. Use zero-based source indices, report evidence and inaccessible pages, and record unavailable or skipped sources. Omit unknown optional fields.
+Include deadline only for an explicit closing date on the listing or public application page. Use YYYY-MM-DD and preserve the supporting wording or exact expiry value in deadline_evidence. Otherwise omit both fields.
+Use location.places with address.addressLocality and address.addressCountry for workplaces, and location.requirements with name for residency. For published pay use salary.currency and salary.value with value or minValue/maxValue, plus unitText.
 Use TELECOMMUTE, HYBRID, or ON_SITE in location.mode where known. Put published office frequency in location.office_days.
 Set posting_language to the lowercase ISO 639 code of the original description. Prefer two letters and use three when no two-letter code exists.
-Example response
-{
-  "offers": [{
-    "source": 0, "url": "https://example.com/jobs/123", "title": "Developer", "employer": "Company",
-    "description": "Relevant duties from the listing.", "fit": "Why this role and location fit the profile.",
-    "follow_up": "Important details the applicant should confirm, if any.",
-    "posting_language": "pl",
-    "location": {"places": [{"address": {"addressLocality": "Warsaw", "addressCountry": "PL"}}], "mode": "TELECOMMUTE", "requirements": [{"name": "Poland"}]},
-    "employment_type": ["CONTRACTOR"], "salary": {"currency": "PLN", "value": {"minValue": 100, "maxValue": 140, "unitText": "HOUR"}},
-    "published": "2026-01-01", "deadline": "2026-02-01",
-    "application": {"status": "interactive_button", "url": null, "questions": ["Dlaczego chcesz dołączyć do naszego zespołu?", "Opisz swój projekt w Laravelu."]}
-  }],
-  "sources": [{"source": 0, "status": "exhausted", "pages": 2, "reviewed": 5, "unverified": 1, "notes": [], "leads": []}]
-}
 Valid source statuses are exhausted, partial, unavailable, skipped, and limit_reached.
 Valid application statuses are public_page, interactive_button, email_gate, inactive, and unverified.
 Use {"url":"https://...","title":"...","reason":"..."} for any review lead that is worth keeping.
+$outputInstructions
 PROMPT;
 
         return $prompt."\n\n".json_encode([

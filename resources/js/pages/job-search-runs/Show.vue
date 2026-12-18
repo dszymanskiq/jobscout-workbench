@@ -79,7 +79,7 @@ const sourceStatuses: Record<string, string> = {
     unavailable: 'Unavailable',
     skipped: 'Skipped',
     pending: 'Pending',
-    searching: 'Searching…',
+    searching: 'Offers reported',
 };
 
 function coverageLabel(status: string) {
@@ -109,7 +109,7 @@ function coverageLabel(status: string) {
 
             <dl class="run-summary" aria-label="Search summary">
                 <div>
-                    <dt>Offers found</dt>
+                    <dt>Offers saved</dt>
                     <dd>{{ run.offerCount }} <span>of {{ run.cap }}</span></dd>
                 </div>
                 <div>
@@ -179,7 +179,7 @@ function coverageLabel(status: string) {
             </section>
 
             <section aria-labelledby="offers-heading">
-                <h2 id="offers-heading">Offers found</h2>
+                <h2 id="offers-heading">Offers saved</h2>
                 <div v-if="offers.data.length" class="offers-list">
                     <article v-for="offer in offers.data" :key="offer.id" class="run-card">
                         <div class="card-heading">
