@@ -14,7 +14,13 @@ type Filters = {
     sort: 'asc' | 'desc';
 };
 
-type LegacyFilters = { application: string; review_status: string };
+const legacyApplicationLabels = { sent: 'Sent', unsent: 'Not sent' };
+const legacyReviewLabels = { incoming: 'Incoming', to_apply: 'To apply', skipped: 'Skipped', archived: 'Archived' };
+type LegacyFilters = {
+    application: keyof typeof legacyApplicationLabels | '';
+    review_status: keyof typeof legacyReviewLabels | '';
+};
+type FilterForm = Omit<Filters, 'status'> & { status: Filters['status'] | 'legacy' };
 
 const props = defineProps<{
     timezone: string;
@@ -29,11 +35,21 @@ const props = defineProps<{
     queueWorkerOnline: boolean;
 }>();
 
-function formFilters({ q, job_type, status, sort, application, review_status }: Filters & LegacyFilters): Filters {
-    return { q, job_type, status: status || (application === 'sent' && !review_status ? 'applied' : ''), sort };
+function formFilters({ q, job_type, status, sort, application, review_status }: Filters & LegacyFilters): FilterForm {
+    if (status || (!application && !review_status)) return { q, job_type, status, sort };
+
+    return { q, job_type, status: application === 'sent' && !review_status ? 'applied' : 'legacy', sort };
 }
 
 const form = useForm(formFilters(props.filters));
+const legacyStatusLabel = computed(() => {
+    const { application, review_status } = props.filters;
+
+    return [
+        application && legacyApplicationLabels[application],
+        review_status && legacyReviewLabels[review_status],
+    ].filter(Boolean).join(' · ');
+});
 const page = usePage();
 const hasFilters = computed(() => Boolean(props.filters.q || props.filters.job_type || props.filters.status || props.filters.application || props.filters.review_status));
 const hasPendingLetters = computed(() => props.offers.data.some((offer) => isGeneratingCoverLetter(offer.coverLetterStatus)));
@@ -48,7 +64,12 @@ function offersQuery({ sort, ...filters }: Filters & Partial<LegacyFilters>) {
 }
 
 function filterOffers() {
-    form.transform(offersQuery).get('/offers');
+    form.transform(({ status, ...filters }) => {
+        if (status !== 'legacy') return offersQuery({ ...filters, status });
+
+        const { application, review_status } = props.filters;
+        return offersQuery({ ...filters, status: '', application, review_status });
+    }).get('/offers');
 }
 
 const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
@@ -80,6 +101,7 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                     <label for="offer-status">Status</label>
                     <select id="offer-status" v-model="form.status">
                         <option value="">All statuses</option>
+                        <option v-if="formFilters(filters).status === 'legacy'" value="legacy">{{ legacyStatusLabel }} (previous filter)</option>
                         <option v-for="(label, value) in offerStatusLabels" :key="value" :value="value">{{ label }}</option>
                     </select>
                 </div>
