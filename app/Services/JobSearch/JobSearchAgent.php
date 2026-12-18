@@ -73,8 +73,9 @@ JSON;
 
         $outputInstructions = $hasSearchTools ? <<<PROMPT
 Search sources in the listed order. Keep paging after pages with only duplicates. Move to the next source once the current one is exhausted or unavailable.
-Call report_job_source_progress with searching before opening each source, after the first results page and every five checked pages thereafter. Report exhausted, unavailable, or partial when leaving a source. Include cumulative pages and reviewed counts in each update. An inaccessible first page has zero checked pages.
+Call report_job_source_progress with searching before opening each source. Update after checking the first results page and every five checked pages thereafter. Report exhausted, unavailable, or partial when leaving a source. In each update after opening the source, count cumulative results pages checked and listing detail pages opened and evaluated, including listings you reject.
 Call save_job_offers as soon as offers are verified, individually or in batches of up to five. Only saved results use a slot. Use the receipt's remaining count. Continue after duplicates or invalid offers while slots remain. Stop browsing immediately at zero remaining or when all sources have been checked.
+Include progress with source, pages, and reviewed in each save_job_offers call using the same cumulative counts for that source.
 Before time_budget_seconds runs out, return only {"sources": [$sourceExample]} with the actual coverage. Mark the source where you hit the cap as limit_reached and sources skipped due to the cap as skipped. Include partial progress if time is short. Use unverified for offers you could not verify before submission.
 PROMPT : <<<PROMPT
 Stop at max_offers unique verified offers or when sources are exhausted. Return partial results before time_budget_seconds runs out.

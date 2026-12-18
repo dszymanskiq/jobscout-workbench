@@ -11,7 +11,7 @@ type Coverage = {
     url: string;
     status: string;
     pages: number;
-    reviewed: number;
+    reviewed: number | null;
     admitted: number;
     duplicates: number;
     unverified: number;
@@ -90,6 +90,12 @@ function coverageLabel(status: string) {
     return sourceStatuses[status] ?? status;
 }
 
+function reviewedLabel(source: Coverage) {
+    if (source.admitted > (source.reviewed ?? 0)) return `At least ${source.admitted}`;
+
+    return source.reviewed ?? (isActive.value && source.status === 'searching' ? 'Awaiting update' : '—');
+}
+
 </script>
 
 <template>
@@ -158,7 +164,7 @@ function coverageLabel(status: string) {
                         </div>
                         <dl class="source-stats">
                             <div><dt>Pages checked</dt><dd>{{ source.pages }}</dd></div>
-                            <div><dt>Listings reviewed</dt><dd>{{ source.reviewed }}</dd></div>
+                            <div><dt>Listings reviewed</dt><dd>{{ reviewedLabel(source) }}</dd></div>
                             <div><dt>Offers saved</dt><dd>{{ source.admitted }}</dd></div>
                             <div><dt>Duplicates</dt><dd>{{ source.duplicates }}</dd></div>
                             <div><dt>Unverified</dt><dd>{{ source.unverified }}</dd></div>

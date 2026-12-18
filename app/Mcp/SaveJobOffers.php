@@ -15,7 +15,7 @@ use Laravel\Mcp\Server\Tool;
 #[Name('save_job_offers')]
 class SaveJobOffers extends Tool
 {
-    protected string $description = 'Save up to five verified offers to the current search. Returns one status per offer in input order (saved, duplicate, invalid, or limit_reached), and the number of offers this run can still save.';
+    protected string $description = 'Save up to five verified offers to the current search and optionally update progress for their source. Returns one status per offer in input order (saved, duplicate, invalid, or limit_reached), and the number of offers this run can still save.';
 
     public function __construct(private JobSearch $search) {}
 
@@ -43,6 +43,11 @@ class SaveJobOffers extends Tool
                     'questions' => $schema->array()->items($schema->string()->max(2000)),
                 ])->withoutAdditionalProperties(),
             ])->withoutAdditionalProperties()),
+            'progress' => $schema->object([
+                'source' => $schema->integer()->min(0)->description('Zero-based source index shared by the offers this snapshot covers.')->required(),
+                'pages' => $schema->integer()->min(0)->description('Total results pages checked at this source.')->required(),
+                'reviewed' => $schema->integer()->min(0)->description('Total listing detail pages opened and evaluated at this source.')->required(),
+            ])->withoutAdditionalProperties(),
         ];
     }
 
@@ -51,11 +56,20 @@ class SaveJobOffers extends Tool
         $validated = $request->validate([
             'offers' => ['required', 'array', 'list', 'min:1', 'max:5'],
             'offers.*' => ['array'],
+            'progress' => ['sometimes', 'required', 'array:source,pages,reviewed'],
+            'progress.source' => ['required_with:progress', 'integer:strict', 'min:0'],
+            'progress.pages' => ['required_with:progress', 'integer:strict', 'min:0'],
+            'progress.reviewed' => ['required_with:progress', 'integer:strict', 'min:0'],
         ]);
         $run = JobSearchRun::whereKey(request()->route('runId'))
             ->where('agent', CodingAgent::Codex)->where('status', 'running')->whereNotNull('user_id')->first();
 
-        $receipt = $run === null ? null : $this->search->saveOffers($run, $validated['offers'], requireSource: true);
+        $receipt = $run === null ? null : $this->search->saveOffers(
+            $run,
+            $validated['offers'],
+            requireSource: true,
+            progress: $validated['progress'] ?? null,
+        );
 
         return $receipt === null
             ? Response::error('This search is no longer active.')
