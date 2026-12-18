@@ -1,8 +1,10 @@
 # JobScout Workbench
 
-JobScout Workbench is a workspace for **finding jobs, preparing applications, and tracking what you sent**. Define the roles you want, choose the job boards and careers pages to search, then review matching offers and the application questions JobScout found.
+JobScout Workbench **finds relevant job openings and prepares drafts for your applications**. It searches the job boards and careers pages you choose for roles that match your search description, location preferences, and exclusions. For matching openings, it looks for written questions in public application forms.
 
-> **You send the application.** JobScout looks up public listings and prepares drafts for you to review. After applying on the employer’s site, record the submission in JobScout.
+The drafts are based on what you tell JobScout about yourself. Describe your experience, skills, projects, and results in **Applicant profile** to get answers tailored to the employer’s questions. In **Writing instructions**, include the background and preferences you want reflected in your cover letters.
+
+> **You review the drafts and send the application.** After applying on the employer’s site, record the submission in JobScout.
 
 ## Quick start with Docker
 
