@@ -3,19 +3,19 @@ import { Form, Head, Link } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import PanelLayout from '../../components/PanelLayout.vue';
 import { usePollWhile } from '../../composables/usePollWhile';
-import ApplicationAction from './ApplicationAction.vue';
-import OfferReviewAction from './OfferReviewAction.vue';
+import OfferStatusSelect from './OfferStatusSelect.vue';
 import { applicationStatuses, employmentLabel, locationLabel, salaryLabels, webLink, type Offer } from './offer';
 
 const props = defineProps<{
     timezone: string;
     offer: Offer;
+    importedStatus: string | null;
     coverLetter: string | null;
     applicationAnswers: { answers: (string | null)[] | null; drafting: boolean; error: string | null };
     applicationHistory: {
         id: number;
         sent: boolean;
-        recordedAt: string;
+        recordedAt: string | null;
         proposedRate: string | null;
         notes: string | null;
     }[];
@@ -60,7 +60,8 @@ usePollWhile(computed(() => props.applicationAnswers.drafting), ['applicationAns
                 <div><dt>Deadline</dt><dd>{{ offer.deadline || '—' }}</dd></div>
                 <div><dt>Found</dt><dd><time :datetime="offer.admittedAt">{{ dateFormat.format(new Date(offer.admittedAt)) }}</time></dd></div>
                 <div><dt>Job source</dt><dd>{{ offer.source ?? '—' }}</dd></div>
-                <div><dt>Review status</dt><dd><OfferReviewAction :offer-id="offer.id" :review-status="offer.reviewStatus" /></dd></div>
+                <div><dt>Status</dt><dd><OfferStatusSelect :offer="offer" /></dd></div>
+                <div v-if="importedStatus"><dt>Original status</dt><dd>{{ importedStatus }}</dd></div>
                 <div v-if="offer.postingLanguage"><dt>Posting language</dt><dd>{{ languageNames.of(offer.postingLanguage) }}</dd></div>
                 <div><dt>Application route</dt><dd>{{ applicationStatuses[offer.application?.status ?? ''] ?? 'Unverified' }}</dd></div>
                 <div><dt>Search run</dt><dd><Link :href="`/search-runs/${offer.searchRunId}`">View search details</Link></dd></div>
@@ -79,14 +80,11 @@ usePollWhile(computed(() => props.applicationAnswers.drafting), ['applicationAns
 
             <section class="panel-card offer-card" aria-labelledby="application-heading">
                 <div class="application-heading">
-                    <div>
-                        <h2 id="application-heading">Application</h2>
-                        <p aria-live="polite">
-                            <template v-if="offer.sentAt">Sent · <time :datetime="offer.sentAt">{{ dateFormat.format(new Date(offer.sentAt)) }}</time></template>
-                            <template v-else>Not sent</template>
-                        </p>
-                    </div>
-                    <ApplicationAction :offer="offer" />
+                    <h2 id="application-heading">Application</h2>
+                    <p v-if="offer.status === 'applied'" aria-live="polite">
+                        <template v-if="offer.sentAt">Applied on <time :datetime="offer.sentAt">{{ dateFormat.format(new Date(offer.sentAt)) }}</time></template>
+                        <span v-else>Application date unknown</span>
+                    </p>
                 </div>
                 <section v-if="offer.application?.questions?.length" class="application-questions" aria-labelledby="application-questions-heading">
                     <h3 id="application-questions-heading">Application questions</h3>
@@ -129,8 +127,9 @@ usePollWhile(computed(() => props.applicationAnswers.drafting), ['applicationAns
                     <summary>Application history</summary>
                     <ul>
                         <li v-for="event in applicationHistory" :key="event.id">
-                            {{ event.sent ? 'Marked as sent' : 'Sent status removed' }} ·
-                            <time :datetime="event.recordedAt">{{ dateFormat.format(new Date(event.recordedAt)) }}</time>
+                            {{ event.sent ? 'Marked as applied' : 'Applied status removed' }} ·
+                            <time v-if="event.recordedAt" :datetime="event.recordedAt">{{ dateFormat.format(new Date(event.recordedAt)) }}</time>
+                            <span v-else>date unknown</span>
                             <dl v-if="event.proposedRate || event.notes" class="application-event-details">
                                 <div v-if="event.proposedRate"><dt>Proposed rate</dt><dd>{{ event.proposedRate }}</dd></div>
                                 <div v-if="event.notes"><dt>Additional notes</dt><dd class="application-notes">{{ event.notes }}</dd></div>

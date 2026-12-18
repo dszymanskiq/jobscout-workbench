@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\JobOfferReviewStatus;
+use App\Enums\JobOfferStatus;
 use App\Support\PostingLanguage;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -45,6 +46,28 @@ class JobOffer extends Model
     public function latestApplicationEvent(): HasOne
     {
         return $this->applicationEvents()->one()->latestOfMany();
+    }
+
+    public function offerStatus(): JobOfferStatus
+    {
+        return $this->latestApplicationEvent?->sent
+            ? JobOfferStatus::Applied
+            : JobOfferStatus::fromReviewStatus($this->review_status);
+    }
+
+    #[Scope]
+    protected function withStatus(Builder $query, JobOfferStatus $status): void
+    {
+        $sent = fn (Builder $events) => $events->where('sent', true);
+
+        if ($status === JobOfferStatus::Applied) {
+            $query->whereHas('latestApplicationEvent', $sent);
+
+            return;
+        }
+
+        $query->where('review_status', $status->reviewStatus()->value)
+            ->whereDoesntHave('latestApplicationEvent', $sent);
     }
 
     public function postingLanguage(): ?string

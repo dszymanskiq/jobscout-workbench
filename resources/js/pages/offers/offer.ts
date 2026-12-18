@@ -4,18 +4,20 @@ type Salary = {
     currency?: string;
     value?: { value?: number; minValue?: number; maxValue?: number; unitText?: string };
 };
-export const reviewStatusLabels = {
-    incoming: 'Incoming',
+export const offerStatusLabels = {
+    to_review: 'To review',
+    to_apply: 'To apply',
+    applied: 'Applied',
     skipped: 'Skipped',
-    archived: 'Archived',
+    closed: 'Closed',
 } as const;
-export type ReviewStatus = keyof typeof reviewStatusLabels;
+export type OfferStatus = keyof typeof offerStatusLabels;
 
 export type Offer = {
     id: number;
     jobType?: { id: number; name: string };
     searchRunId: number;
-    reviewStatus: ReviewStatus;
+    status: OfferStatus;
     sentAt?: string | null;
     postingLanguage: string | null;
     coverLetterVersion: string | null;
