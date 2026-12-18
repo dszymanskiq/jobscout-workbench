@@ -26,7 +26,7 @@ class JobSearchRunController extends Controller
             'run' => JobSearchRunResource::make($jobSearchRun)->resolve(),
             'queueWorkerOnline' => fn () => $worker->online(),
             'offers' => fn () => JobOfferResource::collection(
-                $jobSearchRun->offers()->orderBy('id')->paginate(15),
+                $jobSearchRun->offers()->with('latestApplicationEvent')->orderBy('id')->paginate(15),
             ),
         ]);
     }

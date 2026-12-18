@@ -167,6 +167,46 @@ class JobOfferManagementTest extends TestCase
         $this->assertSame($evidence, $offer->refresh()->evidence);
     }
 
+    public function test_status_filter_groups_each_offer_once_and_keeps_closed_applications_in_applied(): void
+    {
+        $owner = User::factory()->create();
+        $type = JobType::create(['name' => 'Development']);
+        $review = $this->offerFor($owner, $type, 'Review');
+        $planned = $this->offerFor($owner, $type, 'Planned');
+        $skipped = $this->offerFor($owner, $type, 'Skipped');
+        $closed = $this->offerFor($owner, $type, 'Closed');
+        $applied = $this->offerFor($owner, $type, 'Applied with an outcome');
+        $closed->update(['review_status' => JobOfferReviewStatus::Archived]);
+        $skipped->update(['review_status' => JobOfferReviewStatus::Skipped]);
+        $applied->update(['review_status' => JobOfferReviewStatus::Archived]);
+        $applied->applicationEvents()->create(['sent' => true]);
+        $planned->applicationEvents()->create(['sent' => true]);
+        $planned->applicationEvents()->create(['sent' => false]);
+
+        $application = route('job-offers.application.update', $planned);
+        $show = route('job-offers.show', $planned);
+        $this->actingAs($owner)->from($show)
+            ->patch($application, ['sent' => false, 'status' => 'to_apply'])->assertRedirect($show);
+
+        foreach ([
+            'to_review' => $review,
+            'to_apply' => $planned,
+            'applied' => $applied,
+            'skipped' => $skipped,
+            'closed' => $closed,
+        ] as $status => $offer) {
+            $this->get(route('job-offers.index', ['status' => $status]))
+                ->assertInertia(fn (Assert $page) => $page->has('offers.data', 1)
+                    ->where('offers.data.0.id', $offer->id)
+                    ->where('offers.data.0.status', $status));
+        }
+
+        $this->patch($application, ['sent' => true])->assertRedirect();
+        $this->get($show)->assertInertia(fn (Assert $page) => $page->where('offer.status', 'applied'));
+        $this->patch($application, ['sent' => false])->assertRedirect();
+        $this->get($show)->assertInertia(fn (Assert $page) => $page->where('offer.status', 'to_apply'));
+    }
+
     public function test_rate_and_notes_are_saved_with_the_sent_event(): void
     {
         $owner = User::factory()->create();
@@ -195,6 +235,31 @@ class JobOfferManagementTest extends TestCase
             ->where('applicationHistory.1.proposedRate', $details['proposed_rate'])
             ->where('applicationHistory.1.notes', $details['notes'])
         );
+    }
+
+    public function test_status_select_changes_review_and_application_history_together(): void
+    {
+        $owner = User::factory()->create();
+        $offer = $this->offerFor($owner, JobType::create(['name' => 'Development']), 'Engineer');
+        $application = route('job-offers.application.update', $offer);
+        $show = route('job-offers.show', $offer);
+
+        $this->actingAs($owner)->from($show);
+        $this->patchJson($application, ['sent' => false, 'status' => 'applied'])
+            ->assertUnprocessable()->assertJsonValidationErrors('status');
+        $this->patch($application, ['sent' => false, 'status' => 'to_apply'])->assertRedirect($show);
+        $this->get($show)->assertInertia(fn (Assert $page) => $page
+            ->where('offer.status', 'to_apply')->has('applicationHistory', 0));
+
+        $this->patch($application, ['sent' => true, 'proposed_rate' => '150 PLN/hour'])->assertRedirect($show);
+        $this->patch($application, ['sent' => false, 'status' => 'closed'])->assertRedirect($show);
+        $this->patch($application, ['sent' => false, 'status' => 'closed'])->assertRedirect($show);
+        $this->get($show)->assertInertia(fn (Assert $page) => $page
+            ->where('offer.status', 'closed')
+            ->has('applicationHistory', 2)
+            ->where('applicationHistory.0.sent', false)
+            ->where('applicationHistory.1.sent', true)
+            ->where('applicationHistory.1.proposedRate', '150 PLN/hour'));
     }
 
     public function test_drafting_and_revising_answers_preserves_a_saved_draft_on_failure(): void

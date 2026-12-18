@@ -123,36 +123,13 @@ tbody th {
     min-width: 10.5rem;
 }
 
-.offer-action-cell :deep(.button:not(.review-trigger)) {
+.offer-action-cell :deep(.button) {
     width: 100%;
     padding-inline: 0.55rem;
     white-space: nowrap;
 }
 
-.application-statuses {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.35rem;
-    margin-top: 0.35rem;
-}
-
-.application-status {
-    border-radius: 1rem;
-    padding: 0.18rem 0.55rem;
-    background: #edf2eb;
-    color: #45554a;
-    font-size: 0.8rem;
-    font-weight: 650;
-}
-
-.application-status.is-sent {
-    background: #dff3e7;
-    color: #155739;
-}
-
 .offer-pagination,
-.application-heading,
 .offer-links,
 .offer-heading {
     display: flex;
@@ -175,10 +152,13 @@ tbody th {
     margin-bottom: 1rem;
 }
 
-.offer-heading,
-.application-heading {
+.offer-heading {
     justify-content: space-between;
     align-items: center;
+}
+
+.application-heading p {
+    margin-top: 0.25rem;
 }
 
 .offer-card {

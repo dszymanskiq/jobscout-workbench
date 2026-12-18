@@ -3,18 +3,24 @@ import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import { computed, watch } from 'vue';
 import PanelLayout from '../../components/PanelLayout.vue';
 import { usePollWhile } from '../../composables/usePollWhile';
-import ApplicationAction from './ApplicationAction.vue';
 import CoverLetterRow from './CoverLetterRow.vue';
-import OfferReviewAction from './OfferReviewAction.vue';
-import { employmentLabel, isGeneratingCoverLetter, locationLabel, reviewStatusLabels, salaryLabels, webLink, type Offer, type ReviewStatus } from './offer';
+import OfferStatusSelect from './OfferStatusSelect.vue';
+import { employmentLabel, isGeneratingCoverLetter, locationLabel, offerStatusLabels, salaryLabels, webLink, type Offer, type OfferStatus } from './offer';
 
 type Filters = {
     q: string;
     job_type: string;
-    application: string;
-    review_status: ReviewStatus | '';
+    status: OfferStatus | '';
     sort: 'asc' | 'desc';
 };
+
+const legacyApplicationLabels = { sent: 'Sent', unsent: 'Not sent' };
+const legacyReviewLabels = { incoming: 'Incoming', to_apply: 'To apply', skipped: 'Skipped', archived: 'Archived' };
+type LegacyFilters = {
+    application: keyof typeof legacyApplicationLabels | '';
+    review_status: keyof typeof legacyReviewLabels | '';
+};
+type FilterForm = Omit<Filters, 'status'> & { status: Filters['status'] | 'legacy' };
 
 const props = defineProps<{
     timezone: string;
@@ -23,28 +29,47 @@ const props = defineProps<{
         links: { prev: string | null; next: string | null };
         meta: { current_page: number; last_page: number; from: number | null; to: number | null; total: number };
     };
-    filters: Filters;
+    filters: Filters & LegacyFilters;
     jobTypes: { id: number; name: string }[];
     hasCoverLetterTemplate: boolean;
     queueWorkerOnline: boolean;
 }>();
 
-const form = useForm({ ...props.filters });
+function formFilters({ q, job_type, status, sort, application, review_status }: Filters & LegacyFilters): FilterForm {
+    if (status || (!application && !review_status)) return { q, job_type, status, sort };
+
+    return { q, job_type, status: application === 'sent' && !review_status ? 'applied' : 'legacy', sort };
+}
+
+const form = useForm(formFilters(props.filters));
+const legacyStatusLabel = computed(() => {
+    const { application, review_status } = props.filters;
+
+    return [
+        application && legacyApplicationLabels[application],
+        review_status && legacyReviewLabels[review_status],
+    ].filter(Boolean).join(' · ');
+});
 const page = usePage();
-const hasFilters = computed(() => Boolean(props.filters.q || props.filters.job_type || props.filters.application || props.filters.review_status));
+const hasFilters = computed(() => Boolean(props.filters.q || props.filters.job_type || props.filters.status || props.filters.application || props.filters.review_status));
 const hasPendingLetters = computed(() => props.offers.data.some((offer) => isGeneratingCoverLetter(offer.coverLetterStatus)));
 usePollWhile(hasPendingLetters, ['offers', 'queueWorkerOnline']);
 
-watch(() => props.filters, (filters) => form.defaults(filters).reset());
+watch(() => props.filters, (filters) => form.defaults(formFilters(filters)).reset());
 
-function offersQuery({ sort, ...filters }: Filters) {
+function offersQuery({ sort, ...filters }: Filters & Partial<LegacyFilters>) {
     const query = Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== ''));
 
     return sort === 'asc' ? { ...query, sort } : query;
 }
 
 function filterOffers() {
-    form.transform(offersQuery).get('/offers');
+    form.transform(({ status, ...filters }) => {
+        if (status !== 'legacy') return offersQuery({ ...filters, status });
+
+        const { application, review_status } = props.filters;
+        return offersQuery({ ...filters, status: '', application, review_status });
+    }).get('/offers');
 }
 
 const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
@@ -73,18 +98,11 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                     </select>
                 </div>
                 <div>
-                    <label for="offer-application">Application</label>
-                    <select id="offer-application" v-model="form.application">
-                        <option value="">Any status</option>
-                        <option value="unsent">Not sent</option>
-                        <option value="sent">Sent</option>
-                    </select>
-                </div>
-                <div>
-                    <label for="offer-review">Review status</label>
-                    <select id="offer-review" v-model="form.review_status">
-                        <option value="">All review statuses</option>
-                        <option v-for="(label, value) in reviewStatusLabels" :key="value" :value="value">{{ label }}</option>
+                    <label for="offer-status">Status</label>
+                    <select id="offer-status" v-model="form.status">
+                        <option value="">All statuses</option>
+                        <option v-if="formFilters(filters).status === 'legacy'" value="legacy">{{ legacyStatusLabel }} (previous filter)</option>
+                        <option v-for="(label, value) in offerStatusLabels" :key="value" :value="value">{{ label }}</option>
                     </select>
                 </div>
                 <button class="button button-primary" type="submit" :disabled="form.processing">Filter</button>
@@ -112,7 +130,7 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                                 <th scope="col">Contract and pay</th>
                                 <th scope="col">Found / deadline</th>
                                 <th scope="col">Links</th>
-                                <th scope="col">Application</th>
+                                <th scope="col">Status</th>
                                 <th scope="col">Cover letter</th>
                             </tr>
                         </thead>
@@ -140,15 +158,7 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                                         target="_blank" rel="noopener noreferrer"
                                     >Application page</a>
                                 </td>
-                                <td class="offer-action-cell">
-                                    <ApplicationAction :offer="offer" />
-                                    <div class="application-statuses">
-                                        <span class="application-status" :class="{ 'is-sent': offer.sentAt }" aria-live="polite">
-                                            {{ offer.sentAt ? 'Sent' : 'Not sent' }}
-                                        </span>
-                                        <OfferReviewAction :offer-id="offer.id" :review-status="offer.reviewStatus" />
-                                    </div>
-                                </td>
+                                <td><OfferStatusSelect :offer="offer" /></td>
                                 <td class="offer-action-cell">
                                     <CoverLetterRow
                                         :offer="offer" :has-template="hasCoverLetterTemplate" :worker-online="queueWorkerOnline"

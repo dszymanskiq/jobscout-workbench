@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\JobOfferStatus;
 use App\Http\Requests\FilterJobOffersRequest;
 use App\Http\Requests\UpdateJobOfferReviewRequest;
 use App\Http\Resources\JobOfferResource;
@@ -22,6 +23,7 @@ class JobOfferController extends Controller
         $user = $request->user();
         $filters = $request->validated();
         $sort = $filters['sort'] ?? 'desc';
+        $status = JobOfferStatus::tryFrom($filters['status'] ?? '');
 
         JobOffer::forUser($user)->expireInterruptedCoverLetters();
 
@@ -30,15 +32,19 @@ class JobOfferController extends Controller
                 $term = '%'.$filters['q'].'%';
                 $query->where(fn (Builder $text) => $text->whereLike('title', $term)->orWhereLike('employer', $term));
             })
-            ->when($filters['job_type'] ?? null, fn (Builder $query, $type) => $query->where('job_type_id', $type))
-            ->when($filters['review_status'] ?? null, fn (Builder $query, $status) => $query->where('review_status', $status));
+            ->when($filters['job_type'] ?? null, fn (Builder $query, $type) => $query->where('job_type_id', $type));
 
-        $sent = fn (Builder $query) => $query->where('sent', true);
-        match ($filters['application'] ?? null) {
-            'sent' => $offers->whereHas('latestApplicationEvent', $sent),
-            'unsent' => $offers->whereDoesntHave('latestApplicationEvent', $sent),
-            default => null,
-        };
+        if ($status) {
+            $offers->withStatus($status);
+        } else {
+            $offers->when($filters['review_status'] ?? null, fn (Builder $query, $review) => $query->where('review_status', $review));
+            $sent = fn (Builder $query) => $query->where('sent', true);
+            match ($filters['application'] ?? null) {
+                'sent' => $offers->whereHas('latestApplicationEvent', $sent),
+                'unsent' => $offers->whereDoesntHave('latestApplicationEvent', $sent),
+                default => null,
+            };
+        }
 
         $page = $offers->orderBy('id', $sort)->paginate(15)->appends($filters);
 
@@ -53,6 +59,7 @@ class JobOfferController extends Controller
             'filters' => [
                 'q' => $filters['q'] ?? '',
                 'job_type' => isset($filters['job_type']) ? (string) $filters['job_type'] : '',
+                'status' => $status?->value ?? '',
                 'application' => $filters['application'] ?? '',
                 'review_status' => $filters['review_status'] ?? '',
                 'sort' => $sort,
@@ -73,6 +80,7 @@ class JobOfferController extends Controller
 
         return Inertia::render('offers/Show', [
             'offer' => JobOfferResource::make($jobOffer)->resolve(),
+            'importedStatus' => $jobOffer->evidence['imported_status'] ?? null,
             'coverLetter' => $jobOffer->cover_letter_body,
             'applicationAnswers' => [
                 'answers' => $draft['answers'] ?? null,
@@ -84,7 +92,7 @@ class JobOfferController extends Controller
                 fn (JobApplicationEvent $event) => [
                     'id' => $event->id,
                     'sent' => $event->sent,
-                    'recordedAt' => $event->created_at->toIso8601String(),
+                    'recordedAt' => $event->created_at?->toIso8601String(),
                     'proposedRate' => $event->proposed_rate,
                     'notes' => $event->notes,
                 ],
