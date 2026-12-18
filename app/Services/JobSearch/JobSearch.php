@@ -2,6 +2,7 @@
 
 namespace App\Services\JobSearch;
 
+use App\Enums\CodingAgent;
 use App\Models\JobOffer;
 use App\Models\JobSearchRun;
 use App\Models\User;
@@ -58,6 +59,34 @@ class JobSearch
         $this->finish($run, $report['sources'] ?? []);
     }
 
+    public function reportProgress(int $runId, array $progress): bool
+    {
+        return DB::transaction(function () use ($runId, $progress): bool {
+            $run = JobSearchRun::whereKey($runId)->where('agent', CodingAgent::Codex)
+                ->where('status', 'running')->whereNotNull('user_id')->lockForUpdate()->first();
+            if ($run === null) {
+                return false;
+            }
+
+            $coverage = $run->coverage ?? $run->initialCoverage();
+            $index = $this->sourceIndex($progress, $coverage);
+            if ($index === null) {
+                return false;
+            }
+
+            if (in_array($coverage[$index]['status'], ['pending', 'searching'], true)) {
+                $coverage[$index]['status'] = $progress['status'];
+            }
+            if ($coverage[$index]['status'] !== 'skipped_limit') {
+                $this->recordCounts($coverage[$index], $progress);
+            }
+
+            $run->update(['coverage' => $coverage]);
+
+            return true;
+        }, attempts: 3);
+    }
+
     /**
      * @return array{results: list<string>, remaining: int}|null
      */
@@ -94,7 +123,18 @@ class JobSearch
                     continue;
                 }
 
-                $coverage[$source]['status'] = $remaining === 0 ? 'limit_reached' : 'searching';
+                if ($remaining === 0) {
+                    $coverage[$source]['status'] = 'limit_reached';
+                    if ($requireSource) {
+                        foreach ($coverage as $index => $entry) {
+                            if ($index > $source && $entry['status'] === 'pending') {
+                                $coverage[$index]['status'] = 'skipped_limit';
+                            }
+                        }
+                    }
+                } elseif ($coverage[$source]['status'] === 'pending') {
+                    $coverage[$source]['status'] = 'searching';
+                }
                 $count = match ($result) {
                     'saved' => 'admitted',
                     'duplicate' => 'duplicates',
@@ -160,18 +200,21 @@ class JobSearch
 
     private function reportedCoverage(array $coverage, mixed $reports): array
     {
-        $statuses = ['exhausted', 'partial', 'unavailable', 'skipped', 'limit_reached'];
+        $statuses = ['exhausted', 'partial', 'unavailable', 'skipped'];
 
         foreach ((array) $reports as $report) {
             if (! is_array($report) || ($index = $this->sourceIndex($report, $coverage)) === null) {
                 continue;
             }
 
-            $coverage[$index]['status'] = in_array($report['status'] ?? null, $statuses, true) ? $report['status'] : 'partial';
-
-            foreach (['pages', 'reviewed'] as $count) {
-                $coverage[$index][$count] = max(0, is_int($report[$count] ?? null) ? $report[$count] : 0);
+            if ($coverage[$index]['status'] === 'skipped_limit') {
+                continue;
             }
+            $status = in_array($report['status'] ?? null, $statuses, true) ? $report['status'] : 'partial';
+            if (in_array($coverage[$index]['status'], ['pending', 'searching', 'partial'], true)) {
+                $coverage[$index]['status'] = $status;
+            }
+            $this->recordCounts($coverage[$index], $report);
             $coverage[$index]['unverified'] += max(0, is_int($report['unverified'] ?? null) ? $report['unverified'] : 0);
 
             foreach (array_slice((array) ($report['notes'] ?? []), 0, 5) as $note) {
@@ -198,6 +241,15 @@ class JobSearch
         }
 
         return $coverage;
+    }
+
+    private function recordCounts(array &$source, array $report): void
+    {
+        foreach (['pages', 'reviewed'] as $count) {
+            if (is_int($report[$count] ?? null)) {
+                $source[$count] = max($source[$count] ?? 0, $report[$count]);
+            }
+        }
     }
 
     private function sourceIndex(array $item, array $coverage): ?int
@@ -281,9 +333,11 @@ class JobSearch
 
             $coverage = $this->reportedCoverage($locked->coverage ?? $locked->initialCoverage(), $reports);
             foreach ($coverage as &$source) {
-                if (in_array($source['status'], ['pending', 'searching'], true)) {
+                if ($source['status'] === 'pending') {
+                    $source['status'] = 'unreported';
+                } elseif ($source['status'] === 'searching') {
                     $source['status'] = 'partial';
-                    $source['notes'][] = 'The agent did not report coverage for this source.';
+                    $source['notes'][] = 'No final update was received for this source.';
                 }
             }
             unset($source);

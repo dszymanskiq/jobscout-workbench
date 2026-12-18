@@ -73,17 +73,19 @@ const duration = computed(() => {
 });
 
 const sourceStatuses: Record<string, string> = {
-    exhausted: 'Checked',
-    limit_reached: 'Limit reached',
+    exhausted: 'Finished checking',
+    limit_reached: 'Stopped at offer limit',
+    skipped_limit: 'Skipped · offer limit reached',
     partial: 'Partial coverage',
     unavailable: 'Unavailable',
     skipped: 'Skipped',
-    pending: 'Pending',
-    searching: 'Offers reported',
+    pending: 'Waiting',
+    searching: 'Searching',
+    unreported: 'No progress reported',
 };
 
 function coverageLabel(status: string) {
-    if (!isActive.value && status === 'pending') return 'Skipped';
+    if (!isActive.value && status === 'pending') return sourceStatuses.unreported;
     if (!isActive.value && status === 'searching') return 'Interrupted';
     return sourceStatuses[status] ?? status;
 }
@@ -148,7 +150,11 @@ function coverageLabel(status: string) {
                                     {{ source.url }}
                                 </a>
                             </div>
-                            <span class="source-status">{{ coverageLabel(source.status) }}</span>
+                            <span
+                                class="source-status"
+                                :class="{ 'source-searching': isActive && source.status === 'searching' }"
+                                role="status"
+                            >{{ coverageLabel(source.status) }}</span>
                         </div>
                         <dl class="source-stats">
                             <div><dt>Pages checked</dt><dd>{{ source.pages }}</dd></div>

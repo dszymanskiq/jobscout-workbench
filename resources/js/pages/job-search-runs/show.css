@@ -144,6 +144,11 @@ section,
     font-weight: 600;
 }
 
+.source-searching {
+    background: #e7f5ed;
+    color: #155739;
+}
+
 .source-stats,
 .offer-facts {
     display: flex;
