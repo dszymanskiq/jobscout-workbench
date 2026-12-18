@@ -38,7 +38,7 @@ class SaveJobOffers extends Tool
                 'employment_type' => $schema->array()->items($schema->string()),
                 'salary' => $schema->object(),
                 'application' => $schema->object([
-                    'status' => $schema->string()->enum(['public_page', 'interactive_button', 'email_gate', 'inactive', 'unverified']),
+                    'status' => $schema->string()->enum(['public_page', 'interactive_button', 'email_gate', 'sign_in_required', 'inactive', 'unverified']),
                     'url' => $schema->string()->max(2048),
                     'questions' => $schema->array()->items($schema->string()->max(2000)),
                 ])->withoutAdditionalProperties(),

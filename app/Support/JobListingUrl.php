@@ -74,6 +74,36 @@ final class JobListingUrl
         return self::applicationIdentity($url);
     }
 
+    public static function isSignInPage(string $url): bool
+    {
+        $parts = parse_url($url);
+        $host = strtolower(rtrim($parts['host'] ?? '', '.'));
+        $path = trim(rawurldecode($parts['path'] ?? ''), '/');
+
+        return $host === 'login.pracuj.pl'
+            || preg_match('~^(?:[a-z]{2}(?:-[a-z]{2})?/)?(?:(?:auth|account|user|users)/)?(?:login|log-in|signin|sign-in|logowanie)$~i', $path) === 1;
+    }
+
+    public static function isGatedApplication(string $url, ?string $status): bool
+    {
+        if (self::isSignInPage($url)) {
+            return true;
+        }
+
+        if ($status !== 'email_gate') {
+            return false;
+        }
+
+        $parts = parse_url($url);
+        $path = $parts['path'] ?? '';
+
+        return match (strtolower(rtrim($parts['host'] ?? '', '.'))) {
+            'pracuj.pl', 'www.pracuj.pl' => str_starts_with($path, '/aplikuj/'),
+            'olx.pl', 'www.olx.pl' => str_starts_with($path, '/oferta/praca/aplikuj/'),
+            default => false,
+        };
+    }
+
     public static function applicationIdentity(string $url): ?string
     {
         $uri = new Uri($url);
