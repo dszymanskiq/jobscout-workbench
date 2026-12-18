@@ -50,13 +50,14 @@ class JobSearchAgentTest extends TestCase
             $this->assertSame('example-model', $process->command[$modelFlag + 1]);
             $instructions = json_decode(str($prompt)->afterLast("\n\n")->value(), true);
             $this->assertStringContainsString("Follow the source's pagination", $prompt);
-            $this->assertStringContainsString('Reuse a second tab for listing URLs', $prompt);
-            $this->assertStringContainsString('Stay on the configured sites', $prompt);
-            $this->assertStringContainsString('inline on the listing or behind a navigation control such as Apply or Join', $prompt);
+            $this->assertStringContainsString('Reuse one results tab across sources and a second tab for listings', $prompt);
+            $this->assertStringContainsString('outside the configured sites only if job_type.allow_other_websites is true', $prompt);
+            $this->assertStringContainsString('inline or behind a control such as Apply or Join', $prompt);
             $this->assertStringContainsString('leave all fields blank', $prompt);
             $this->assertStringContainsString('contract type, and expected salary', $prompt);
             $this->assertSame('https://board.example/jobs?category=php', $instructions['sources'][0]['starting_url']);
-            $this->assertStringContainsString('job type named in job_type.name', $prompt);
+            $this->assertStringContainsString('Search public listings for job_type.name', $prompt);
+            $this->assertStringNotContainsString('check_job_duplicates', $prompt);
             $this->assertSame($run->profile, $instructions['job_type']);
             $this->assertSame(3, $instructions['max_offers']);
             $this->assertSame(['https://board.example/jobs/1'], $instructions['previously_saved_urls']);

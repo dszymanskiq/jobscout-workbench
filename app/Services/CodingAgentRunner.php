@@ -19,7 +19,7 @@ class CodingAgentRunner
         return $path && is_file($path) && is_executable($path) ? $path : null;
     }
 
-    public function run(CodingAgent $agent, string $prompt, float $deadline, bool $browse, ?string $model = null): array
+    public function run(CodingAgent $agent, string $prompt, float $deadline, bool $browse, ?string $model = null, ?string $searchToolsUrl = null): array
     {
         $executable = $this->executable($agent)
             ?? throw new CodingAgentException("{$agent->name} is unavailable on the worker.");
@@ -37,7 +37,7 @@ class CodingAgentRunner
                     '--disable', 'shell_tool', '--disable', 'unified_exec',
                     '--disable', 'apps', '--disable', 'plugins', '--disable', 'multi_agent',
                     '-c', 'skills.config=[]',
-                    ...($browse ? $this->codexBrowserOptions() : ['-c', 'web_search="disabled"', '-c', 'mcp_servers={}']),
+                    ...($browse ? $this->codexSearchOptions($searchToolsUrl) : ['-c', 'web_search="disabled"', '-c', 'mcp_servers={}']),
                     '--output-last-message', $resultPath, ...$modelOption, '-',
                 ],
                 CodingAgent::Hermes => [
@@ -99,11 +99,25 @@ class CodingAgentRunner
         }
     }
 
-    private function codexBrowserOptions(): array
+    private function codexSearchOptions(?string $searchToolsUrl): array
+    {
+        $browser = $this->codexBrowserServer();
+        $servers = array_filter([
+            $browser,
+            $searchToolsUrl === null ? null : 'jobscout={url='.json_encode($searchToolsUrl, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES).',enabled_tools=["check_job_duplicates"]}',
+        ]);
+
+        return [
+            '-c', $browser === null ? 'web_search="live"' : 'web_search="disabled"',
+            '-c', 'mcp_servers={'.implode(',', $servers).'}',
+        ];
+    }
+
+    private function codexBrowserServer(): ?string
     {
         $browser = config('search.browser_executable') ?: (new ExecutableFinder)->find('playwright-mcp');
         if (! $browser) {
-            return ['-c', 'web_search="live"', '-c', 'mcp_servers={}'];
+            return null;
         }
 
         $command = json_encode($browser, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
@@ -115,10 +129,7 @@ class CodingAgentRunner
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
         $tools = '["browser_navigate","browser_navigate_back","browser_snapshot","browser_click","browser_press_key","browser_wait_for","browser_tabs"]';
 
-        return [
-            '-c', 'web_search="disabled"',
-            '-c', "mcp_servers={job_browser={command={$command},args={$args},enabled_tools={$tools}}}",
-        ];
+        return "job_browser={command={$command},args={$args},enabled_tools={$tools}}";
     }
 
     private function openCodeText(string $output): string
