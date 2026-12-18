@@ -107,7 +107,12 @@ class CodingAgentRunner
         }
 
         $command = json_encode($browser, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
-        $args = '["--headless","--isolated","--no-webmcp","--image-responses","omit"]';
+        $endpoint = config('search.browser_cdp_endpoint');
+        $args = json_encode([
+            ...($endpoint ? ['--cdp-endpoint', $endpoint] : ['--headless']),
+            '--isolated', '--no-webmcp', '--image-responses', 'omit',
+            '--init-page', resource_path('playwright/search-tab-limit.cjs'),
+        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
         $tools = '["browser_navigate","browser_navigate_back","browser_snapshot","browser_click","browser_press_key","browser_wait_for","browser_tabs"]';
 
         return [

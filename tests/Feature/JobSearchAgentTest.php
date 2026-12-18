@@ -50,6 +50,7 @@ class JobSearchAgentTest extends TestCase
             $this->assertSame('example-model', $process->command[$modelFlag + 1]);
             $instructions = json_decode(str($prompt)->afterLast("\n\n")->value(), true);
             $this->assertStringContainsString("Follow the source's pagination", $prompt);
+            $this->assertStringContainsString('Reuse a second tab for listing URLs', $prompt);
             $this->assertStringContainsString('Stay on the configured sites', $prompt);
             $this->assertStringContainsString('inline on the listing or behind a navigation control such as Apply or Join', $prompt);
             $this->assertStringContainsString('leave all fields blank', $prompt);
@@ -66,6 +67,8 @@ class JobSearchAgentTest extends TestCase
                 $this->assertNotContains('--sandbox', $process->command);
                 $this->assertContains('web_search="disabled"', $process->command);
                 $this->assertStringContainsString('command="/worker/playwright-mcp"', implode(' ', $process->command));
+                $this->assertStringContainsString('"--headless","--isolated"', implode(' ', $process->command));
+                $this->assertStringContainsString('search-tab-limit.cjs', implode(' ', $process->command));
                 $this->assertStringContainsString('browser_click', implode(' ', $process->command));
                 File::put($process->path.'/result.json', $output);
 
@@ -91,6 +94,31 @@ class JobSearchAgentTest extends TestCase
         Process::assertRan(fn (PendingProcess $process) => $process->command[0] === PHP_BINARY
             && in_array($command, $process->command, true)
             && ! in_array('--profile', $process->command, true));
+    }
+
+    public function test_codex_search_can_use_an_isolated_context_in_local_chrome(): void
+    {
+        config([
+            'search.executables.codex' => PHP_BINARY,
+            'search.browser_executable' => '/worker/playwright-mcp',
+            'search.browser_cdp_endpoint' => 'http://127.0.0.1:9222',
+        ]);
+
+        Process::fake(function (PendingProcess $process) {
+            $command = implode(' ', $process->command);
+            $this->assertStringContainsString('"--cdp-endpoint","http://127.0.0.1:9222","--isolated"', $command);
+            $this->assertStringNotContainsString('"--headless"', $command);
+            File::put($process->path.'/result.json', '{"offers":[]}');
+
+            return '';
+        });
+
+        $this->assertSame(['offers' => []], app(CodingAgentRunner::class)->run(
+            CodingAgent::Codex,
+            'Search public job listings.',
+            microtime(true) + 60,
+            browse: true,
+        ));
     }
 
     public static function agents(): array
