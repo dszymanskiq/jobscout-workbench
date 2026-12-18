@@ -89,6 +89,7 @@ class JobSearchDuplicateToolTest extends TestCase
         Process::fake(function (PendingProcess $process) use ($owner, $run) {
             $this->assertStringContainsString('enabled_tools=["check_job_duplicates","save_job_offers","report_job_source_progress"]', implode(' ', $process->command));
             $this->assertStringContainsString('Call report_job_source_progress with searching before opening each source', $process->input);
+            $this->assertStringContainsString('Include progress with source, pages, and reviewed in each save_job_offers call', $process->input);
             $this->assertStringContainsString('Keep paging after pages with only duplicates.', $process->input);
             $this->assertStringContainsString('Use the receipt\'s remaining count.', $process->input);
             $url = $this->toolUrl($process);
@@ -112,16 +113,18 @@ class JobSearchDuplicateToolTest extends TestCase
                     ->where('run.coverage.0.reviewed', 15)->where('run.coverage.0.admitted', 0)
                     ->where('run.coverage.1.status', 'unavailable')->where('run.coverage.1.pages', 0)
                     ->where('run.coverage.2.status', 'searching')->where('run.coverage.2.pages', 2)
+                    ->where('run.coverage.2.reviewed', null)
                     ->where('run.coverage.3.status', 'pending'),
             );
 
-            $this->save($url, [$candidate])->assertOk()->assertJsonPath('result.structuredContent', [
+            $this->save($url, [$candidate], ['source' => 2, 'pages' => 2, 'reviewed' => 7])->assertOk()->assertJsonPath('result.structuredContent', [
                 'results' => ['saved'],
                 'remaining' => 1,
             ]);
             $this->actingAs($owner)->get(route('job-search-runs.show', $run, absolute: false))->assertInertia(
                 fn (Assert $page) => $page->where('run.status', 'running')
                     ->where('run.offerCount', 1)->where('run.coverage.2.admitted', 1)
+                    ->where('run.coverage.2.reviewed', 7)
                     ->has('offers.data', 1)->where('offers.data.0.deadline', null),
             );
 
@@ -130,7 +133,7 @@ class JobSearchDuplicateToolTest extends TestCase
                 array_replace($candidate, ['source' => 9, 'url' => 'https://board.example/jobs/2']),
                 array_replace($candidate, ['url' => 'https://board.example/jobs/2', 'deadline_evidence' => 'Apply by December 31.']),
                 array_replace($candidate, ['url' => 'https://board.example/jobs/3']),
-            ])->assertOk()->assertJsonPath('result.structuredContent', [
+            ], ['source' => 2, 'pages' => 1, 'reviewed' => 4])->assertOk()->assertJsonPath('result.structuredContent', [
                 'results' => ['duplicate', 'invalid', 'saved', 'limit_reached'],
                 'remaining' => 0,
             ]);
@@ -138,6 +141,7 @@ class JobSearchDuplicateToolTest extends TestCase
             $this->actingAs($owner)->get(route('job-search-runs.show', $run, absolute: false))->assertInertia(
                 fn (Assert $page) => $page->where('run.status', 'running')->where('run.offerCount', 2)
                     ->where('run.coverage.2.status', 'limit_reached')->where('run.coverage.2.admitted', 2)
+                    ->where('run.coverage.2.reviewed', 7)
                     ->where('run.coverage.3.status', 'skipped_limit')->where('run.coverage.3.admitted', 0),
             );
 
@@ -151,6 +155,7 @@ class JobSearchDuplicateToolTest extends TestCase
         $this->assertSame('limit_reached', $run->refresh()->finish_reason);
         $this->assertSame(['exhausted', 'unavailable', 'limit_reached', 'skipped_limit'], array_column($run->coverage, 'status'));
         $this->assertSame(2, $run->coverage[2]['pages']);
+        $this->assertSame(7, $run->coverage[2]['reviewed']);
         $this->assertSame(2, $run->coverage[2]['admitted']);
         $this->assertSame(1, $run->coverage[2]['duplicates']);
         $this->assertSame(['https://board.example/jobs/1', 'https://board.example/jobs/2'], $run->offers()->orderBy('id')->pluck('listing_url')->all());
@@ -212,6 +217,14 @@ class JobSearchDuplicateToolTest extends TestCase
         $this->progress(route('job-search-runs.tools', $run->id, absolute: false), $progress)->assertForbidden();
         $this->progress($url, array_replace($progress, ['source' => 999]))->assertOk()->assertJsonPath('result.isError', true);
         $this->progress($url, $progress + ['pages' => -1])->assertOk()->assertJsonPath('result.isError', true);
+
+        $offer = ['source' => 0, 'url' => $candidate[0]['url'], 'title' => 'Developer'];
+        $this->save($url, [$offer], ['source' => 0, 'pages' => 1, 'reviewed' => -1])
+            ->assertOk()->assertJsonPath('result.isError', true);
+        $this->assertSame(0, $run->offers()->count());
+        $this->save($url, [$offer], ['source' => 9, 'pages' => 1, 'reviewed' => 9])
+            ->assertOk()->assertJsonPath('result.structuredContent.results.0', 'saved');
+        $this->assertNull($run->refresh()->coverage[0]['reviewed']);
 
         $run->update(['status' => 'completed']);
         $this->lookup($url, $candidate)->assertOk()->assertJsonPath('result.isError', true);
@@ -378,9 +391,14 @@ class JobSearchDuplicateToolTest extends TestCase
         return $this->mcp($url, 'tools/call', ['name' => 'check_job_duplicates', 'arguments' => ['candidates' => $candidates]]);
     }
 
-    private function save(string $url, array $offers): TestResponse
+    private function save(string $url, array $offers, ?array $progress = null): TestResponse
     {
-        return $this->mcp($url, 'tools/call', ['name' => 'save_job_offers', 'arguments' => ['offers' => $offers]]);
+        $arguments = ['offers' => $offers];
+        if ($progress !== null) {
+            $arguments['progress'] = $progress;
+        }
+
+        return $this->mcp($url, 'tools/call', ['name' => 'save_job_offers', 'arguments' => $arguments]);
     }
 
     private function progress(string $url, array $progress): TestResponse

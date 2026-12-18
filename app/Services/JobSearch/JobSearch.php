@@ -90,9 +90,9 @@ class JobSearch
     /**
      * @return array{results: list<string>, remaining: int}|null
      */
-    public function saveOffers(JobSearchRun $run, array $candidates, bool $requireSource = false): ?array
+    public function saveOffers(JobSearchRun $run, array $candidates, bool $requireSource = false, ?array $progress = null): ?array
     {
-        return DB::transaction(function () use ($run, $candidates, $requireSource): ?array {
+        return DB::transaction(function () use ($run, $candidates, $requireSource, $progress): ?array {
             if ($run->user_id !== null) {
                 // Serialize duplicate checks and inserts across this user's search runs.
                 User::whereKey($run->user_id)->lockForUpdate()->first(['id']);
@@ -104,6 +104,7 @@ class JobSearch
             }
 
             $coverage = $locked->coverage ?? $locked->initialCoverage();
+            $progressSource = $this->sourceIndex($progress ?? [], $coverage);
             $remaining = max(0, $locked->max_results - $locked->offers()->count());
             $results = [];
             foreach ($candidates as $candidate) {
@@ -141,6 +142,10 @@ class JobSearch
                     'invalid' => 'unverified',
                 };
                 $coverage[$source][$count]++;
+                if ($source === $progressSource) {
+                    $this->recordCounts($coverage[$source], $progress);
+                    $progressSource = null;
+                }
             }
 
             $locked->update(['coverage' => $coverage]);

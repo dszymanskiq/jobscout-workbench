@@ -40,7 +40,7 @@ class JobSearchRun extends Model
             'url' => $source['search_url'] ?? $source['url'],
             'status' => 'pending',
             'pages' => 0,
-            'reviewed' => 0,
+            'reviewed' => null,
             'admitted' => 0,
             'duplicates' => 0,
             'unverified' => 0,
