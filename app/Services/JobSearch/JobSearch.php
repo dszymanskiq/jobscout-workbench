@@ -4,13 +4,13 @@ namespace App\Services\JobSearch;
 
 use App\Models\JobOffer;
 use App\Models\JobSearchRun;
+use App\Models\User;
 use App\Services\CodingAgentException;
+use App\Support\JobListingUrl;
 use App\Support\PostingLanguage;
-use GuzzleHttp\Psr7\Uri;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use InvalidArgumentException;
 
 class JobSearch
 {
@@ -35,6 +35,7 @@ class JobSearch
         }
 
         $knownUrls = JobOffer::where('job_type_id', $run->job_type_id)
+            ->whereRelation('jobSearchRun', 'user_id', $run->user_id)
             ->latest('id')->limit(30)->pluck('listing_url')->all();
 
         try {
@@ -94,7 +95,7 @@ class JobSearch
     private function offer(array $candidate, ?string $source): ?array
     {
         $title = $this->text($candidate['title'] ?? null);
-        $url = $this->listingUrl($candidate['url'] ?? null);
+        $url = JobListingUrl::normalize($candidate['url'] ?? null);
         if ($title === null || $url === null) {
             return null;
         }
@@ -118,42 +119,13 @@ class JobSearch
             'salary' => $this->details($candidate['salary'] ?? null),
             'application' => [
                 'status' => $this->text($application['status'] ?? null, 40) ?? 'unverified',
-                'url' => $this->listingUrl($application['url'] ?? null, stripTracking: false),
+                'url' => JobListingUrl::normalize($application['url'] ?? null, stripTracking: false),
                 'questions' => collect(is_array($questions) && array_is_list($questions) ? $questions : [])
                     ->map(fn (mixed $question) => $this->text($question, 2000))
                     ->filter(fn (?string $question) => $question !== null)
                     ->uniqueStrict()->values()->all(),
             ],
         ];
-    }
-
-    private function listingUrl(mixed $value, bool $stripTracking = true): ?string
-    {
-        if (! is_string($value) || strlen($value) > 2048) {
-            return null;
-        }
-
-        try {
-            $uri = new Uri(trim($value));
-        } catch (InvalidArgumentException) {
-            return null;
-        }
-
-        if (! in_array($uri->getScheme(), ['http', 'https'], true) || $uri->getHost() === '' || $uri->getUserInfo() !== '') {
-            return null;
-        }
-
-        if ($stripTracking) {
-            $query = array_filter(
-                explode('&', $uri->getQuery()),
-                fn (string $segment) => ! preg_match('/^(utm_[^=]*|gclid|fbclid|msclkid)$/i', urldecode(explode('=', $segment, 2)[0])),
-            );
-            $uri = $uri->withQuery(implode('&', $query))->withFragment('');
-        }
-
-        $url = (string) $uri;
-
-        return strlen($url) <= 2048 ? $url : null;
     }
 
     private function reportedCoverage(array $coverage, mixed $reports): array
@@ -182,7 +154,7 @@ class JobSearch
                     continue;
                 }
 
-                $url = $this->listingUrl($lead['url'] ?? null);
+                $url = JobListingUrl::normalize($lead['url'] ?? null);
                 $reason = $this->text($lead['reason'] ?? null, 500);
                 if ($url !== null && $reason !== null) {
                     $coverage[$index]['leads'][] = [
@@ -245,10 +217,24 @@ class JobSearch
     {
         try {
             return DB::transaction(function () use ($run, $offer): bool {
+                if ($run->user_id !== null) {
+                    // Serialize identity checks and inserts across this user's search runs.
+                    User::whereKey($run->user_id)->lockForUpdate()->first(['id']);
+                }
                 $locked = JobSearchRun::lockForUpdate()->findOrFail($run->id);
 
                 if ($locked->status !== 'running' || $locked->offers()->count() >= $locked->max_results) {
                     return false;
+                }
+
+                if ($locked->user_id !== null) {
+                    [$match] = JobOfferDuplicates::check($locked->user_id, [[
+                        'url' => $offer['url'],
+                        'application_url' => $offer['application']['url'],
+                    ]]);
+                    if ($match['status'] === 'already_saved') {
+                        return false;
+                    }
                 }
 
                 $locked->offers()->create([

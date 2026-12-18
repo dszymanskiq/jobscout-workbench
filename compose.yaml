@@ -41,6 +41,7 @@ services:
             WWWUSER: '${WWWUSER:-1000}'
             LARAVEL_SAIL: 1
             NPM_CONFIG_PREFIX: /home/sail/.local
+            SEARCH_TOOLS_BASE_URL: '${SEARCH_TOOLS_BASE_URL:-http://laravel.test}'
             PATH: /home/sail/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
         volumes:
             - '.:/var/www/html'

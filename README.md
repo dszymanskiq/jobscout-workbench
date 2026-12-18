@@ -83,6 +83,8 @@ For browser navigation with Codex, install Chrome and Playwright MCP (`npm insta
 
 Set `SEARCH_BROWSER_CDP_ENDPOINT` to the debugging endpoint of a dedicated Chrome instance to use it for Codex searches. Each run opens its own isolated browser context with up to three tabs for the results, the listing being reviewed, and a separate application page. Keep the debugging endpoint reachable only by the worker.
 
+Codex searches get a read-only `check_job_duplicates` tool scoped to the current run's owner and time budget. The worker connects through `APP_URL` by default. Set `SEARCH_TOOLS_BASE_URL` when the worker reaches the web server at a different address. The Sail queue uses `http://laravel.test` by default.
+
 Sail adds `/home/sail/.local/bin` to the worker’s `PATH`. To point directly to an executable, use `SEARCH_CODEX_EXECUTABLE`, `SEARCH_HERMES_EXECUTABLE`, or `SEARCH_OPENCODE_EXECUTABLE` in `.env`, then restart the worker. Use a Hermes version with `chat --query-file` support or an OpenCode version that accepts piped prompts.
 
 **Settings** shows whether the worker can find the selected agent. **Agent default** uses the agent’s configured model. A selected model applies to new searches and drafts. Search details show the model override saved for that run.
