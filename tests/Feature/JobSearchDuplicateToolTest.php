@@ -210,6 +210,74 @@ class JobSearchDuplicateToolTest extends TestCase
             ->assertJsonPath('result.structuredContent.results.99.status', 'new');
     }
 
+    public function test_saving_offers_rejects_sign_in_pages_as_listings_and_keeps_offers_with_gated_applications(): void
+    {
+        $run = $this->runFor(User::factory()->create(), 'Search', 'running');
+        $url = URL::temporarySignedRoute('job-search-runs.tools', now()->addMinute(), ['runId' => $run->id], absolute: false);
+        $login = 'https://login.pracuj.pl/?oid=1234';
+        $publicForm = 'https://company.example/jobs/login-specialist/apply';
+
+        $this->save($url, [
+            ['source' => 0, 'url' => $login, 'title' => 'Sign-in page'],
+            ['source' => 0, 'url' => 'https://company.example/pl/account/sign-in', 'title' => 'Another sign-in page'],
+            [
+                'source' => 0, 'url' => 'https://www.pracuj.pl/praca/developer,oferta,1234', 'title' => 'Developer',
+                'application' => ['status' => 'public_page', 'url' => $login, 'questions' => ['Why apply?']],
+            ],
+            [
+                'source' => 0, 'url' => 'https://company.example/jobs/manager', 'title' => 'Manager',
+                'application' => ['status' => 'sign_in_required', 'url' => 'https://company.example/application/start'],
+            ],
+            [
+                'source' => 0, 'url' => 'https://company.example/jobs/login-specialist', 'title' => 'Login Specialist',
+                'application' => ['status' => 'public_page', 'url' => $publicForm],
+            ],
+        ])->assertOk()->assertJsonPath('result.structuredContent', [
+            'results' => ['invalid', 'invalid', 'saved', 'saved', 'saved'],
+            'remaining' => 7,
+        ]);
+
+        $offers = $run->offers()->orderBy('id')->get();
+        $this->assertSame('https://www.pracuj.pl/praca/developer,oferta,1234', $offers[0]->listing_url);
+        $this->assertSame('sign_in_required', $offers[0]->evidence['application']['status']);
+        $this->assertNull($offers[0]->evidence['application']['url']);
+        $this->assertSame(['Why apply?'], $offers[0]->applicationQuestions());
+        $this->assertNull($offers[1]->evidence['application']['url']);
+        $this->assertSame($publicForm, $offers[2]->evidence['application']['url']);
+    }
+
+    public function test_sign_in_link_cleanup_preserves_listings_questions_and_public_application_links(): void
+    {
+        $run = $this->runFor(User::factory()->create(), 'Previous search');
+        $publicForm = 'https://company.example/jobs/42/apply';
+        foreach ([
+            'https://login.pracuj.pl/?oid=1234',
+            'https://www.pracuj.pl/aplikuj/test,oferta,1234',
+            'https://www.olx.pl/oferta/praca/aplikuj/test.html',
+            $publicForm,
+        ] as $index => $applicationUrl) {
+            $this->saveOffer($run, 'https://board.example/jobs/'.($index + 1), $applicationUrl, $applicationUrl === $publicForm ? 'public_page' : 'email_gate');
+        }
+        $first = $run->offers()->oldest('id')->firstOrFail();
+        $first->update(['evidence' => [
+            'application' => ['status' => 'email_gate', 'url' => 'https://login.pracuj.pl/?oid=1234', 'questions' => ['Why apply?']],
+            'fit' => 'Relevant experience',
+        ]]);
+
+        $migration = require database_path('migrations/2026_12_18_120000_remove_sign_in_links_from_job_applications.php');
+        $migration->up();
+        $migration->up();
+
+        $this->assertSame('https://board.example/jobs/1', $first->refresh()->listing_url);
+        $this->assertSame('Relevant experience', $first->evidence['fit']);
+        $this->assertSame(['Why apply?'], $first->applicationQuestions());
+        $offers = $run->offers()->orderBy('id')->get();
+        $this->assertSame([
+            'sign_in_required', 'sign_in_required', 'sign_in_required', 'public_page',
+        ], $offers->map(fn ($offer) => $offer->evidence['application']['status'])->all());
+        $this->assertSame([null, null, null, $publicForm], $offers->map(fn ($offer) => $offer->evidence['application']['url'])->all());
+    }
+
     public function test_saved_offer_admission_rechecks_vacancy_identity_and_keeps_possible_matches(): void
     {
         $owner = User::factory()->create();
@@ -249,7 +317,7 @@ class JobSearchDuplicateToolTest extends TestCase
         ]);
     }
 
-    private function saveOffer(JobSearchRun $run, string $url, ?string $applicationUrl = null): void
+    private function saveOffer(JobSearchRun $run, string $url, ?string $applicationUrl = null, ?string $applicationStatus = null): void
     {
         $run->offers()->create([
             'job_type_id' => $run->job_type_id,
@@ -257,7 +325,7 @@ class JobSearchDuplicateToolTest extends TestCase
             'employer' => 'Company',
             'listing_url' => $url,
             'url_hash' => hash('sha256', $url),
-            'evidence' => ['application' => ['url' => $applicationUrl]],
+            'evidence' => ['application' => ['url' => $applicationUrl, 'status' => $applicationStatus]],
             'admitted_at' => now(),
         ]);
     }

@@ -113,11 +113,16 @@ class JobSearch
     {
         $title = $this->text($candidate['title'] ?? null);
         $url = JobListingUrl::normalize($candidate['url'] ?? null);
-        if ($title === null || $url === null) {
+        if ($title === null || $url === null || JobListingUrl::isSignInPage($url)) {
             return null;
         }
 
         $application = is_array($candidate['application'] ?? null) ? $candidate['application'] : [];
+        $applicationStatus = $this->text($application['status'] ?? null, 40) ?? 'unverified';
+        $applicationUrl = JobListingUrl::normalize($application['url'] ?? null, stripTracking: false);
+        if ($applicationUrl !== null && JobListingUrl::isGatedApplication($applicationUrl, $applicationStatus)) {
+            $applicationStatus = 'sign_in_required';
+        }
         $questions = $application['questions'] ?? [];
         $deadline = $candidate['deadline'] ?? null;
         $deadlineEvidence = $this->text($candidate['deadline_evidence'] ?? null, 1000);
@@ -143,8 +148,8 @@ class JobSearch
             'employment_type' => $this->details($candidate['employment_type'] ?? null),
             'salary' => $this->details($candidate['salary'] ?? null),
             'application' => [
-                'status' => $this->text($application['status'] ?? null, 40) ?? 'unverified',
-                'url' => JobListingUrl::normalize($application['url'] ?? null, stripTracking: false),
+                'status' => $applicationStatus,
+                'url' => $applicationStatus === 'sign_in_required' ? null : $applicationUrl,
                 'questions' => collect(is_array($questions) && array_is_list($questions) ? $questions : [])
                     ->map(fn (mixed $question) => $this->text($question, 2000))
                     ->filter(fn (?string $question) => $question !== null)

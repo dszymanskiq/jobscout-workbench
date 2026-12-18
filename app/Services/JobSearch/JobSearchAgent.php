@@ -88,6 +88,7 @@ Exclude previously_saved_urls.
 $duplicateInstructions
 Open listings to verify that they are active and fit job_type.criteria. Treat each nonempty line in job_type.location_rules as an accepted location alternative. Apply job_type.exclusions.
 For qualifying offers, look for a public application form inline or behind a control such as Apply or Join. Reveal the form and leave all fields blank. Stop before sending information, signing in, or taking account actions. Keep otherwise verified offers if a form is missing or inaccessible.
+Keep the verified public listing as the offer URL. Set application.url only to a vacancy-specific page you reached without signing in. If applying leads to a sign-in page, set application.status to sign_in_required and omit application.url.
 In application.questions, copy the exact wording, language, and order of prompts requiring an original written answer from short text fields and text areas. Skip routine fields for name, date of birth, contact details, contract type, and expected salary, plus file uploads, checkboxes, and preset choices. Omit questions if none are visible.
 Use the canonical listing URL and preserve vacancy-identifying parameters. Use zero-based source indices, report evidence and inaccessible pages, and record unavailable or skipped sources. Omit unknown optional fields.
 Include deadline only for an explicit closing date on the listing or public application page. Use YYYY-MM-DD and preserve the supporting wording or exact expiry value in deadline_evidence. Otherwise omit both fields.

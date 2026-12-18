@@ -46,6 +46,7 @@ export function isGeneratingCoverLetter(status: Offer['coverLetterStatus']) {
 export const applicationStatuses: Record<string, string> = {
     interactive_button: 'Apply button on listing',
     email_gate: 'Email application',
+    sign_in_required: 'Start from the listing · sign-in or email required',
     public_page: 'Public page checked',
     inactive: 'Application link inactive',
     unverified_link: 'Application link unverified',
