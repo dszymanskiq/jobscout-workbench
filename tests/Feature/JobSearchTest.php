@@ -28,10 +28,16 @@ class JobSearchTest extends TestCase
         $settings = $owner->searchSettings()->create(['agent' => CodingAgent::Codex, 'agent_model' => 'codex-example', 'max_results' => 3]);
         $development = JobType::create(['name' => 'Development', 'exclusions' => ['Office only']]);
         $writing = JobType::create(['name' => 'Technical writing']);
-        JobSource::create(['name' => 'Global', 'url' => 'https://board.example/jobs']);
-        JobSource::create(['name' => 'Disabled', 'url' => 'https://disabled.example/jobs', 'enabled' => false]);
         $development->sources()->create(['name' => 'Development source', 'url' => 'https://dev.example/jobs']);
+        $development->sources()->create([
+            'name' => 'Duplicate board',
+            'url' => 'https://board.example',
+            'search_url' => 'https://board.example/jobs',
+        ]);
         $writing->sources()->create(['name' => 'Writing source', 'url' => 'https://writing.example/jobs']);
+        JobSource::create(['name' => 'Global', 'url' => 'https://board.example/jobs']);
+        JobSource::create(['name' => 'Another global source', 'url' => 'https://another-board.example/jobs']);
+        JobSource::create(['name' => 'Disabled', 'url' => 'https://disabled.example/jobs', 'enabled' => false]);
         $this->fakeQueueWorker(CodingAgent::Codex, CodingAgent::Hermes);
 
         $this->post(route('job-types.search-runs.store', $development))->assertRedirectToRoute('login');
@@ -46,7 +52,7 @@ class JobSearchTest extends TestCase
         $this->assertSame('codex-example', $run->agent_model);
         $this->assertSame(3, $run->max_results);
         $this->assertSame(['Office only'], $run->profile['exclusions']);
-        $this->assertSame(['Development source', 'Global'], array_column($run->sources, 'name'));
+        $this->assertSame(['Global', 'Another global source', 'Development source'], array_column($run->sources, 'name'));
         $this->assertSame(CodingAgent::Hermes, $writing->searchRuns()->sole()->agent);
         $this->assertSame('provider:example', $writing->searchRuns()->sole()->agent_model);
         $this->assertDatabaseCount('jobs', 2);
