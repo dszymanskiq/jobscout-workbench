@@ -1,101 +1,136 @@
 # JobScout Workbench
 
-A Laravel workspace for job discovery, application tracking, and tailored cover letters. The starter uses Laravel 13, Inertia 3, Vue 3, TypeScript, and Vite. Sail provides PHP 8.4 and a MySQL 8.4 service with a persistent Docker volume.
+JobScout Workbench is a workspace for **finding jobs, preparing applications, and tracking what you sent**. Define the roles you want, choose the job boards and careers pages to search, then review matching offers and the application questions JobScout found.
 
-## Run locally with Sail
+> **You send the application.** JobScout looks up public listings and prepares drafts for you to review. After applying on the employer’s site, record the submission in JobScout.
 
-Start Docker Desktop or a Docker engine with Compose, then run these commands from the project directory. Use PHP 8.4 and Composer for the initial dependency install.
+## Quick start with Docker
 
-```sh
-cp .env.example .env
+You’ll need Docker with Compose. Run these commands from the repository root. Start with a fresh `.env` or keep your existing local configuration.
+
+```bash
+test -f .env || cp .env.example .env
 composer install
-./vendor/bin/sail up -d --wait
-./vendor/bin/sail artisan key:generate
-./vendor/bin/sail artisan migrate
-./vendor/bin/sail npm ci
-./vendor/bin/sail npm run dev
 ```
 
-On macOS or Linux, you can run the initial Composer install with Docker instead of installing PHP locally. Run this in place of `composer install`.
+The Composer install requires PHP 8.4. On macOS or Linux, you can run it in Docker instead.
 
-```sh
+```bash
 docker run --rm --user "$(id -u):$(id -g)" \
   --env COMPOSER_HOME=/tmp/composer \
   --volume "$PWD:/var/www/html" --workdir /var/www/html \
   laravelsail/php84-composer:latest composer install --no-interaction
 ```
 
-Open [JobScout Workbench](http://localhost:8087) after seeding a test user. Leave Vite running while you edit the frontend for hot reload. To serve compiled assets instead, stop Vite and run `./vendor/bin/sail npm run build`.
+For a new database, enable the test account in your local `.env` with `SEED_TEST_USER=true`. Set `SEED_TEST_USER_EMAIL` and `SEED_TEST_USER_PASSWORD` to credentials you choose. `SEED_TEST_USER_NAME` is optional. The seeder creates an account only when the users table is empty.
 
-Laravel reaches MySQL at `mysql:3306` over the Compose network. MySQL uses a named volume and has no published host port. To change the local app port, update both `APP_PORT` and `APP_URL` in `.env`. Set `VITE_PORT` there if another project is already using 5173. Start or recreate the app container after changing either port.
+On first setup, build the image, start the services, initialize Laravel, and build the frontend.
 
-Sail starts the queue worker with the web app and restarts it if it exits. On a fresh database the worker waits for the migration setup above.
+```bash
+./vendor/bin/sail build laravel.test
+./vendor/bin/sail up -d --wait
+./vendor/bin/sail artisan key:generate
+./vendor/bin/sail artisan migrate --seed
+./vendor/bin/sail npm ci
+./vendor/bin/sail npm run build
+```
 
-## Run locally with native PHP
+Generate the application key once, when `APP_KEY` is empty. Open [JobScout on localhost](http://localhost:8087) and sign in with the test account. To edit the frontend with hot reload, run `./vendor/bin/sail npm run dev` and leave Vite running.
 
-With PHP 8.4, Composer, and Node installed, point `.env` at a MySQL database reachable from the host and set `APP_URL=http://localhost:8000`. After installing dependencies, generating the application key, and running migrations, use `npm ci` and `composer dev`. This starts the web app, worker, and Vite together. The worker uses the coding agents installed on your host.
+Sail starts PHP 8.4, MySQL 8.4, the Laravel queue worker, and Gotenberg for PDF export. The worker waits for the database migrations. MySQL is available to Laravel at `mysql:3306` on the Docker network. To change the web port, update both `APP_PORT` and `APP_URL` in `.env`. Use `VITE_PORT` for the development server and recreate the app container after changing either port.
 
-## Seed a test user
+Run `./vendor/bin/sail down` to stop the stack and keep the database and agent sign-ins in Docker volumes.
 
-Laravel Fortify handles authentication. The sign-in page uses Inertia and Vue, and accounts are provisioned through the database seed.
+## From search to application
 
-Set `SEED_TEST_USER=true`, `SEED_TEST_USER_EMAIL`, and `SEED_TEST_USER_PASSWORD` in your local `.env`. You can also set `SEED_TEST_USER_NAME` to change the display name. Then run `./vendor/bin/sail artisan db:seed` and sign in with the email and password you set.
+1. **Add sources.** In **Job sources**, enable the job boards or careers pages you want to share across searches. Use a filtered listings page as the source URL or put it in **Search URL**.
+2. **Set up a job type.** In **Job types**, give your search a name and describe the roles or duties you want. Enter one acceptable location per line, such as “Fully remote from Poland” or “Hybrid in Warsaw, at most 2 office days per week.” An offer must meet every condition on at least one line. Add one exclusion per row. In **Advanced options**, you can add sources for that job type and allow the agent to follow listing and application links to other public websites.
+3. **Run the search.** In **Settings**, choose an agent, optionally pick a model, and set the maximum number of new offers per run. On the dashboard, select **Run search** for your job type. Open **View details** under **Last search** to see saved offers, source coverage, the settings used, and why the run finished. JobScout deduplicates results by normalized listing URL.
+4. **Review and apply.** In **Offers**, open a listing to review the role, why it matched, what to confirm, and any available application link. Use the offer’s review status to organize your shortlist. After submitting on the employer’s site, choose **Apply** in JobScout and **Confirm sent**. You can record a proposed rate and notes in the application history.
 
-The seed is disabled by default. When enabled, it creates one account in an empty users table. Re-running it preserves any existing account and its password.
+### Application questions and answers
 
-## Set up job types
+**Questions are collected during the job search.** For matching offers, the agent looks for open-ended questions on the listing or in a public form within the allowed website scope. **Apply**, **Join**, and **Start your application** are examples of labels a form-opening control can use. The search leaves the form blank and stops at sign-in or data-entry gates.
 
-Open **Job types** to name a search. Add a **Search description** if the name needs more context. Use plain text to describe the roles or duties you’re looking for, with examples if helpful.
+**Answers are drafted on demand.** Save your experience, skills, and portfolio links in **Settings → Applicant profile**. Then open an offer and select **Draft answers** in **Application questions**. A separate queued task uses the saved questions and your applicant profile to draft each reply in the question’s language. The profile is stored as plain text in the application database. If it lacks a fact needed for an answer, the offer asks for more profile detail.
 
-Enter one location option per line. A vacancy must match at least one option and meet all the conditions on that line. Add one custom exclusion per row. An example rule is “Requires more than three on-site days per week.” Use **Advanced options** to configure website scope.
+After the first draft, use **Revision instructions** next to **Redraft answers** to ask for a targeted change, such as “Shorten answer 2 and keep the others as written.” With instructions, the worker receives the previous answers. Leave the field blank for a fresh draft from your profile.
 
-## Search settings
+### Cover letters and PDF export
 
-Open **Settings** to choose a coding agent and set the maximum number of offers per search. Selecting an installed agent automatically loads its model list from the queue worker if there is no cached list. Settings requests each list at most once per visit and reuses it when you switch back. **Agent default** uses the agent’s configured model. A selected model overrides it for new searches and cover letters using the agent’s default profile. Search Details shows the override saved for that run.
+**Settings → Writing instructions** supplies the preferences and candidate facts for cover letters. Upload a DOCX template containing `${cover_letter}` exactly once where the letter should go. The template controls the layout and fixed text. Use **Download PDF preview** to check it with sample content.
 
-Model discovery uses Codex App Server, Hermes ACP, and the OpenCode `models` command. Use agent versions that support those commands if you want to choose a model.
+Generate or regenerate a letter from the **Offers** table. JobScout drafts it in the posting’s language. If the language is missing, enter its ISO 639 code on the offer row, such as `pl` or `en`. Copy the result, download it as a PDF, or read the current draft from the offer details.
 
-Use **Applicant profile** in Settings to save private notes about your experience and portfolio.
+## Configure an AI agent
 
-## Run job searches
+JobScout supports **Codex**, **Hermes**, and **OpenCode**. Install and sign in to your chosen agent where the queue worker runs. Under Sail, use the `queue` service as the `sail` user. Its home volume retains installed tools and login state.
 
-Select an agent and a maximum number of new offers under **Settings**. Install and sign in to the selected agent in the worker environment. Settings reports worker availability and whether the agent CLI is installed. The agent uses its configured login when a task runs.
-
-In Sail, the `queue` service keeps agent tools and sign-in state in its own home volume. For example, install and sign in to Codex inside that service.
-
-```sh
+```bash
 ./vendor/bin/sail exec --user sail queue npm install -g @openai/codex
 ./vendor/bin/sail exec --user sail queue codex login --device-auth
 ```
 
-For Hermes or OpenCode, run the agent’s installation and sign-in commands in the same service as the `sail` user. Put the executable in `/home/sail/.local/bin` or set its absolute path in `SEARCH_CODEX_EXECUTABLE`, `SEARCH_HERMES_EXECUTABLE`, or `SEARCH_OPENCODE_EXECUTABLE`. Restart the service after changing its environment. Use a worker account whose default agent configuration contains only the provider and login needed for this task, with no external connectors or plugins.
+| Agent | Public-web search | Model discovery |
+| --- | --- | --- |
+| Codex | Playwright MCP with Chrome, or Codex live web search when Playwright MCP is absent | Codex App Server |
+| Hermes | Hermes browser toolset | Hermes ACP |
+| OpenCode | OpenCode `webfetch` | `opencode models` |
 
-For a separate deployment, supervise `php artisan queue:work job-searches --timeout=300` alongside the web process. The worker and web app use the same application database. Check availability in Settings before submitting jobs.
+For browser navigation with Codex, install Chrome and Playwright MCP (`npm install -g @playwright/mcp@0.0.87`) in the worker environment. Make `playwright-mcp` available on the worker’s `PATH` or set `SEARCH_BROWSER_EXECUTABLE`. Codex search runs with approvals and sandbox checks bypassed and opens an isolated browser when using Playwright MCP. Use a dedicated worker account configured with the provider and login required for JobScout.
 
-Generate, regenerate, copy, and download cover letters from the Offers table. Drafts use the posting language stored as an ISO 639 code. If an offer has no saved language, enter the code on that row once, such as `pl` for Polish or `en` for English. The offer stores its current draft, which you can read from the offer details. PDF export uses the DOCX template uploaded in Settings. Use Hermes with `hermes chat --query-file` support and OpenCode with piped input support.
+Sail adds `/home/sail/.local/bin` to the worker’s `PATH`. To point directly to an executable, use `SEARCH_CODEX_EXECUTABLE`, `SEARCH_HERMES_EXECUTABLE`, or `SEARCH_OPENCODE_EXECUTABLE` in `.env`, then restart the worker. Use a Hermes version with `chat --query-file` support or an OpenCode version that accepts piped prompts.
 
-Use a job board’s filtered listing URL as its starting URL or optional **Search URL**. The worker passes those URLs, the job profile, the offer cap, and the website scope to the selected agent. The agent navigates the sources, handles pagination, evaluates listings, and reports what it found and what it could access. Enabling broader scope instructs the agent to follow listing and application links to other public sites from the configured sources. Laravel saves the results and deduplicates by normalized listing URL.
+**Settings** shows whether the worker can find the selected agent. **Agent default** uses the agent’s configured model. A selected model applies to new searches and drafts. Search details show the model override saved for that run.
 
-Offer details show any open-ended questions the agent finds in a public application form. The agent can inspect a form on the listing or open an **Apply** or **Join** control that reveals it. Use **Draft answers** to prepare replies from your saved applicant profile in a separate writing task. To revise a saved draft, enter optional **Revision instructions** next to **Redraft answers**.
+### Run without Docker
 
-The agent needs a public-web tool on its worker. For Codex, install Playwright MCP (`npm install -g @playwright/mcp@0.0.87`) and Chrome, then put `playwright-mcp` on the worker’s `PATH` or set `SEARCH_BROWSER_EXECUTABLE`. Codex runs with `--dangerously-bypass-approvals-and-sandbox`. It opens an isolated browser for each run and uses its native live web tool when Playwright MCP is unavailable. Hermes uses its browser toolset. OpenCode runs with `--auto` and uses `webfetch` through its permission config. Coverage depends on the selected runtime’s ability to open the source.
+Use PHP 8.4, Composer, Node.js 22.12 or later, and a MySQL database reachable from the host. Copy `.env.example` to `.env` if needed. Set the database connection, `APP_URL=http://localhost:8000`, and the test account settings from the Docker quick start. On first setup, run the commands below. `composer dev` starts the web server, worker, and Vite together.
 
-The app uses `APP_LOCAL_TIMEZONE` for timestamp display and local day boundaries such as **Today**. The default is `Europe/Warsaw`. Database timestamps use UTC. Each run stores its scope, offer cap, source coverage, and finish reason. Open **View details** in the dashboard’s **Last search** column to see the saved offers and the settings used for that run.
+```bash
+composer install
+php artisan key:generate
+php artisan migrate --seed
+npm ci
+composer dev
+```
 
-## Cover letter template
+The worker uses the coding agents installed and signed in on the host. Set `GOTENBERG_URL` to a reachable Gotenberg instance for PDF export. If running the web and worker processes separately, supervise `php artisan queue:work job-searches --timeout=300` alongside the web app. Both use the same database.
 
-Save optional **Writing instructions** in **Settings** to guide the cover letter text used for both copying and PDF export.
+## How it fits together
 
-In **Settings**, upload a DOCX with `${cover_letter}` once where the letter text should appear. Use the DOCX to set the page layout, typography, and any fixed text. **Download PDF preview** inserts sample text so you can check the result. Upload a new DOCX to replace the saved template.
+```mermaid
+flowchart LR
+    A["Job type and sources"] --> B["Queued job search"]
+    B --> C["Saved offers and questions"]
+    C --> D["Draft answers"]
+    E["Applicant profile"] --> D
+    C --> F["Generate cover letter"]
+    G["Writing instructions"] --> F
+    F --> H["PDF with DOCX template"]
+```
 
-Sail runs Gotenberg for DOCX conversion. Set `GOTENBERG_URL` if Laravel runs outside Sail or uses a separate Gotenberg instance.
+Laravel 13 handles authentication, offer storage, and the database queue. Inertia 3 and Vue 3 power the interface with TypeScript and Vite. Gotenberg converts cover letters to PDF. Timestamps are stored in UTC. `APP_LOCAL_TIMEZONE` controls display and the dashboard’s **Today** count, and defaults to `Europe/Warsaw`.
+
+| Path | What to look for |
+| --- | --- |
+| [routes/web.php](routes/web.php) | Dashboard, offers, and settings routes |
+| [resources/js/pages/](resources/js/pages/) | Vue screens for sources, searches, offers, and settings |
+| [app/Services/JobSearch/](app/Services/JobSearch/) | Search instructions, source coverage, and offer deduplication |
+| [app/Services/CodingAgentRunner.php](app/Services/CodingAgentRunner.php) | How the worker runs Codex, Hermes, and OpenCode |
+| [app/Jobs/](app/Jobs/) | Queued searches, model discovery, answer drafts, and cover letters |
+| [database/migrations/](database/migrations/) | MySQL schema and data migrations |
+| [tests/Feature/](tests/Feature/) | Tests for searches, application answers, tracking, and cover letters |
 
 ## Checks
 
-```sh
-./vendor/bin/sail test
-./vendor/bin/sail npm run typecheck
+Build the frontend before running the Laravel tests. The feature tests that render Inertia pages need Vite’s asset manifest.
+
+```bash
 ./vendor/bin/sail npm run build
+./vendor/bin/sail test
+./vendor/bin/sail pint --test
+./vendor/bin/sail npm run typecheck
 ```
 
-The Sail database initializes a separate `testing` schema. Run `./vendor/bin/sail down` when you finish to stop the stack and keep the MySQL volume.
+Sail initializes a separate MySQL `testing` database for the Laravel suite.
