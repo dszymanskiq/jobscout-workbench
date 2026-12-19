@@ -8,16 +8,31 @@ class PublicJobPage
 {
     public function isReadable(UriInterface $url): bool
     {
+        $response = $this->fetch($url);
+        if ($response === null) {
+            return false;
+        }
+
+        ['status' => $status, 'headers' => $headers, 'body' => $body] = $response;
+
+        return $status === 200 && ! isset($headers['cf-mitigated']) && ! isset($headers['www-authenticate'])
+            && preg_match('~^(?:text/(?:html|plain|markdown)|application/xhtml\+xml)(?:;|$)~i', $headers['content-type'] ?? '') === 1
+            && trim($body) !== '' && ! self::hasAccessRestriction($body);
+    }
+
+    /** @return array{status: int, headers: array<string, string>, body: string}|null */
+    protected function fetch(UriInterface $url): ?array
+    {
         $host = $url->getHost();
         if (! function_exists('curl_init') || $url->getScheme() !== 'https' || $url->getPort() !== null
             || ! filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME) || ! str_contains($host, '.')) {
-            return false;
+            return null;
         }
 
         $records = @dns_get_record($host, DNS_A | DNS_AAAA) ?: [];
         $addresses = array_filter(array_map(fn (array $record) => $record['ip'] ?? $record['ipv6'] ?? null, $records));
         if ($addresses === [] || array_filter($addresses, fn (string $ip) => ! filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_GLOBAL_RANGE))) {
-            return false;
+            return null;
         }
 
         // Pin the validated address and check the page directly before sharing its URL with a reader.
@@ -56,14 +71,36 @@ class PublicJobPage
         $status = curl_getinfo($request, CURLINFO_RESPONSE_CODE);
         $sampled = curl_errno($request) === CURLE_WRITE_ERROR && strlen($sample) === $sampleLimit;
 
-        return ($read !== false || $sampled) && $status === 200
-            && ! isset($headers['cf-mitigated']) && ! isset($headers['www-authenticate'])
-            && preg_match('~^(?:text/(?:html|plain|markdown)|application/xhtml\+xml)(?:;|$)~i', $headers['content-type'] ?? '') === 1
-            && trim($sample) !== '' && ! self::hasAccessChallenge($sample);
+        return ($read !== false || $sampled) ? ['status' => $status, 'headers' => $headers, 'body' => $sample] : null;
     }
 
-    public static function hasAccessChallenge(string $text): bool
+    public static function hasAccessRestriction(string $text): bool
     {
-        return preg_match('~cf-chl-|/cdn-cgi/challenge-platform/|captcha-delivery\.com/captcha|errors\.edgesuite\.net|enable javascript and cookies to continue|(?im)^\s*(?:#{1,6}\s*)?(?:access denied|request blocked|verify you are human)\s*[.!]?\s*$|<title>\s*(?:just a moment|access denied|request blocked|security check)\b~i', $text) === 1;
+        $challenge = <<<'PATTERN'
+            ~cf-chl- | /cdn-cgi/challenge-platform/ | captcha-delivery\.com/captcha | errors\.edgesuite\.net
+            | enable\x20javascript\x20and\x20cookies\x20to\x20continue
+            | ^\h*(?:\#{1,6}\h*)?(?:access\x20denied|request\x20blocked|verify\x20you\x20are\x20human)\h*[.!]?\h*$
+            | <title>\s*(?:just\x20a\x20moment|access\x20denied|request\x20blocked|security\x20check)\b~imx
+            PATTERN;
+        if (preg_match($challenge, $text) === 1) {
+            return true;
+        }
+
+        $signIn = '(?:sign[\s-]*in|log[\s-]*in|logowanie|zaloguj\s+się)';
+        if (preg_match('~(?:<title\b[^>]*>|^\h*#{1,2}\h+)\s*'.$signIn.'\b(?=\s*(?:</title>|[|:–—-]|$))~imu', $text) === 1) {
+            return true;
+        }
+
+        $visible = preg_replace('~<(script|style)\b[^>]*>.*?</\1\s*>~is', ' ', $text);
+        $visible = html_entity_decode(preg_replace('~<[^>]+>~', ' ', $visible), ENT_QUOTES | ENT_HTML5);
+
+        $signInRequirement = <<<'PATTERN'
+            ~\b(?:sign[\s-]*in|log[\s-]*in)\s+(?:in\s+order\s+)?to\s+
+                (?:continue\b|(?:view|read|see|access)\s+(?:(?:this|the|full)\s+)*(?:job|listing|posting|offer|content|page|description|details)\b)
+            | \bzaloguj\s+się\s*,?\s*(?:aby|żeby|by)\s+
+                (?:kontynuować\b|(?:zobaczyć|przeczytać|wyświetlić)\s+(?:(?:tę|to|pełną|pełny)\s+)*(?:ofertę|ogłoszenie|opis|treść|szczegóły)\b)~iux
+            PATTERN;
+
+        return preg_match($signInRequirement, $visible) === 1;
     }
 }

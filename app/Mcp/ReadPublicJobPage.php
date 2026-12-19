@@ -4,6 +4,7 @@ namespace App\Mcp;
 
 use App\Enums\CodingAgent;
 use App\Models\JobSearchRun;
+use App\Services\JobSearch\JinaReaderBudget;
 use App\Services\JobSearch\PublicJobPage;
 use App\Support\JobListingUrl;
 use GuzzleHttp\Psr7\Uri;
@@ -27,7 +28,7 @@ class ReadPublicJobPage extends Tool
 
     protected string $description = 'Read a public listings page for the current source with Jina Reader after a browser timeout or a page with no readable content. Access denials, rate limits, challenges and sign-in pages are ineligible.';
 
-    public function __construct(private PublicJobPage $publicPage) {}
+    public function __construct(private PublicJobPage $publicPage, private JinaReaderBudget $budget) {}
 
     public function schema(JsonSchema $schema): array
     {
@@ -73,6 +74,10 @@ class ReadPublicJobPage extends Tool
             return Response::error('The page could not be reached directly as public content. Continue with the next accessible page or source.');
         }
 
+        if (($error = $this->budget->reserve($run->id, $input['source'])) !== null) {
+            return Response::error($error);
+        }
+
         try {
             $response = Http::asJson()->acceptJson()->withHeaders(['X-Respond-With' => 'markdown'])
                 ->connectTimeout(3)->timeout(12)->withoutRedirecting()->post('https://r.jina.ai/', ['url' => $url]);
@@ -84,7 +89,7 @@ class ReadPublicJobPage extends Tool
         $content = $response->json('data.content');
         if (! $response->ok() || $response->json('data.httpStatus') !== 200 || ! is_string($finalUrl)
             || JobListingUrl::forLookup($finalUrl) !== JobListingUrl::forLookup($url)
-            || ! is_string($content) || trim($content) === '' || PublicJobPage::hasAccessChallenge($content)) {
+            || ! is_string($content) || trim($content) === '' || PublicJobPage::hasAccessRestriction($content)) {
             return Response::error('Jina Reader did not return readable public content for this URL.');
         }
 

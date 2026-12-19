@@ -6,6 +6,7 @@ use App\Enums\CodingAgent;
 use App\Models\JobSearchRun;
 use App\Models\JobType;
 use App\Models\User;
+use App\Services\JobSearch\JinaReaderBudget;
 use App\Services\JobSearch\JobSearch;
 use App\Services\JobSearch\JobSearchAgent;
 use App\Services\JobSearch\PublicJobPage;
@@ -129,6 +130,66 @@ class JobSearchDuplicateToolTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_reader_checks_http_200_sign_in_gates_before_sending_a_url_to_jina(): void
+    {
+        $run = $this->runFor(User::factory()->create(), 'Search', 'running');
+        $url = URL::temporarySignedRoute('job-search-runs.tools', now()->addMinute(), ['runId' => $run->id], absolute: false);
+        $this->app->instance(PublicJobPage::class, new class extends PublicJobPage
+        {
+            protected function fetch(UriInterface $url): ?array
+            {
+                return [
+                    'status' => 200,
+                    'headers' => ['content-type' => 'text/html; charset=UTF-8'],
+                    'body' => match ($url->getPath()) {
+                        '/jobs/1' => '<title>Sign in</title><p>Please enter your email.</p>',
+                        '/jobs/2' => '<title>Developer</title><p>Sign <strong>in</strong> to view this job.</p>',
+                        '/jobs/3' => '<title>Developer</title><p>Zaloguj się, aby zobaczyć ofertę.</p>',
+                        default => '<title>Developer</title><nav><a>Sign in</a></nav><h1>Developer</h1><p>Build websites.</p><a>Sign in to apply</a>',
+                    },
+                ];
+            }
+        });
+        $publicUrl = 'https://example.com/jobs/4';
+        Http::preventStrayRequests();
+        Http::fake(['https://r.jina.ai/' => Http::response(['data' => [
+            'httpStatus' => 200, 'finalUrl' => $publicUrl, 'content' => '# Developer position',
+        ]])]);
+        $this->progress($url, ['source' => 0, 'status' => 'searching'])->assertOk();
+
+        foreach ([1, 2, 3] as $listing) {
+            $this->readPage($url, ['source' => 0, 'url' => "https://example.com/jobs/$listing", 'reason' => 'browser_timeout'])
+                ->assertOk()->assertJsonPath('result.isError', true);
+        }
+        Http::assertNothingSent();
+
+        $this->readPage($url, ['source' => 0, 'url' => $publicUrl, 'reason' => 'unreadable_content'])
+            ->assertOk()->assertJsonPath('result.structuredContent.content', '# Developer position');
+        Http::assertSentCount(1);
+    }
+
+    public function test_reader_budget_counts_distinct_sources_and_shares_the_rolling_rate_across_runs(): void
+    {
+        $start = now()->startOfSecond();
+        $this->travelTo($start);
+        $budget = app(JinaReaderBudget::class);
+
+        for ($source = 0; $source < 10; $source++) {
+            $this->assertNull($budget->reserve(1, $source));
+        }
+        $this->assertStringContainsString('limit of 10 sources', $budget->reserve(1, 10));
+        $this->assertNull($budget->reserve(1, 0));
+        for ($request = 0; $request < 9; $request++) {
+            $this->assertNull($budget->reserve(2, 0));
+        }
+        $this->assertStringContainsString('20 requests per minute', $budget->reserve(3, 0));
+        $this->travelTo($start->copy()->addSeconds(59));
+        $this->assertStringContainsString('20 requests per minute', $budget->reserve(3, 0));
+        $this->travelTo($start->copy()->addMinute());
+        $this->assertNull($budget->reserve(3, 0));
+        $this->assertStringContainsString('limit of 10 sources', $budget->reserve(1, 10));
+    }
+
     public function test_reader_rejects_a_challenge_even_when_provider_returns_http_success(): void
     {
         $run = $this->runFor(User::factory()->create(), 'Search', 'running');
@@ -168,6 +229,7 @@ class JobSearchDuplicateToolTest extends TestCase
             $this->assertStringContainsString('Keep paging after pages with only duplicates.', $process->input);
             $this->assertStringContainsString('Use the receipt\'s remaining count.', $process->input);
             $this->assertStringContainsString('Restart normal browsing at the next source.', $process->input);
+            $this->assertStringContainsString('20 requests per minute across runs and at most 10 distinct sources per run', $process->input);
             $url = $this->toolUrl($process);
             $candidate = [
                 'source' => 2,
