@@ -73,6 +73,7 @@ JSON;
 
         $outputInstructions = $hasSearchTools ? <<<PROMPT
 Search sources in the listed order. Keep paging after pages with only duplicates. Move to the next source once the current one is exhausted or unavailable.
+Report unavailable if the configured results pages cannot be opened, including an HTTP 403 or an access challenge. If access is blocked after some results pages were checked, report partial with defer_source: true. An inaccessible application form alone does not make the job source unavailable. Include the same status and defer_source value in the final report where applicable.
 Call report_job_source_progress with searching before opening each source. Update after checking the first results page and every five checked pages thereafter. Report exhausted, unavailable, or partial when leaving a source. In each update after opening the source, count cumulative results pages checked and listing detail pages opened and evaluated, including listings you reject.
 Call save_job_offers as soon as offers are verified, individually or in batches of up to five. Only saved results use a slot. Use the receipt's remaining count. Continue after duplicates or invalid offers while slots remain. Stop browsing immediately at zero remaining or when all sources have been checked.
 Include progress with source, pages, and reviewed in each save_job_offers call using the same cumulative counts for that source.

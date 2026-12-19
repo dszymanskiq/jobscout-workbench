@@ -58,6 +58,49 @@ class JobSearchTest extends TestCase
         $this->assertDatabaseCount('jobs', 2);
     }
 
+    public function test_unavailable_sources_move_last_only_for_the_affected_job_type(): void
+    {
+        $owner = User::factory()->create();
+        $owner->searchSettings()->create(['agent' => CodingAgent::Codex]);
+        $type = JobType::create(['name' => 'Development']);
+        $other = JobType::create(['name' => 'Writing']);
+        $global = JobSource::create(['name' => 'Shared board', 'url' => 'https://shared.example/jobs']);
+        JobSource::create(['name' => 'Second global board', 'url' => 'https://global.example/jobs']);
+        $blocked = $type->sources()->create(['name' => 'Blocked board', 'url' => 'https://blocked.example/jobs']);
+        $type->sources()->create(['name' => 'Available board', 'url' => 'https://available.example/jobs']);
+        $this->fakeQueueWorker(CodingAgent::Codex);
+        $this->actingAs($owner);
+
+        $start = route('job-types.search-runs.store', $type);
+        $this->post($start)->assertRedirectToRoute('home');
+        $run = $type->searchRuns()->sole();
+        $run->update(['status' => 'running']);
+        $search = app(JobSearch::class);
+        $this->assertTrue($search->reportProgress($run->id, ['source' => 0, 'status' => 'unavailable']));
+        $this->assertTrue($search->reportProgress($run->id, ['source' => 0, 'status' => 'unavailable']));
+        $this->assertTrue($search->reportProgress($run->id, ['source' => 2, 'status' => 'partial', 'pages' => 2, 'defer_source' => true]));
+        $this->assertDatabaseCount('job_type_deferred_sources', 2);
+        $this->assertSame([$global->id, $blocked->id], [$run->sources[0]['id'], $run->sources[2]['id']]);
+        $this->assertSame('unavailable', $run->refresh()->coverage[0]['status']);
+        $this->assertSame(2, $run->coverage[2]['pages']);
+        $this->assertCount(1, $run->coverage[0]['notes']);
+        $run->update(['status' => 'completed']);
+
+        $this->post(route('job-types.search-runs.store', $other))->assertRedirectToRoute('home');
+        $this->assertSame(['Shared board', 'Second global board'], array_column($other->searchRuns()->sole()->sources, 'name'));
+        $this->post($start)->assertRedirectToRoute('home');
+        $next = $type->searchRuns()->latest('id')->firstOrFail();
+        $this->assertSame(['Second global board', 'Available board', 'Shared board', 'Blocked board'], array_column($next->sources, 'name'));
+        $next->update(['status' => 'running']);
+        $this->assertTrue($search->reportProgress($next->id, ['source' => 2, 'status' => 'exhausted', 'pages' => 1]));
+        $this->assertDatabaseMissing('job_type_deferred_sources', ['job_type_id' => $type->id, 'job_source_id' => $global->id]);
+        $next->update(['status' => 'completed']);
+
+        $blocked->update(['url' => 'https://blocked.example/new-jobs']);
+        $this->post($start)->assertRedirectToRoute('home');
+        $this->assertSame(['Shared board', 'Second global board', 'Blocked board', 'Available board'], array_column($type->searchRuns()->latest('id')->firstOrFail()->sources, 'name'));
+    }
+
     public function test_a_search_is_rejected_if_the_worker_or_agent_is_unavailable(): void
     {
         $owner = User::factory()->create();

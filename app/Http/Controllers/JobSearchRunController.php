@@ -48,12 +48,15 @@ class JobSearchRunController extends Controller
                 ]);
             }
 
+            $deferred = DB::table('job_type_deferred_sources')->where('job_type_id', $type->id)
+                ->pluck('starting_url', 'job_source_id');
             $sources = JobSource::where('enabled', true)
                 ->where(fn ($query) => $query->global()->orWhere('job_type_id', $type->id))
                 ->orderByRaw('job_type_id IS NOT NULL')
                 ->orderBy('id')
                 ->get(['id', 'name', 'url', 'search_url'])
                 ->unique(fn (JobSource $source) => $source->search_url ?? $source->url)
+                ->sortBy(fn (JobSource $source) => $deferred->get($source->id) === ($source->search_url ?? $source->url))
                 ->values()
                 ->toArray();
 
