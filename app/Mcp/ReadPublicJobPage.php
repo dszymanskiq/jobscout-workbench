@@ -75,6 +75,8 @@ class ReadPublicJobPage extends Tool
         }
 
         if (($error = $this->budget->reserve($run->id, $input['source'])) !== null) {
+            Cache::forget($attempt);
+
             return Response::error($error);
         }
 

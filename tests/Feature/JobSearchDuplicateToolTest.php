@@ -190,6 +190,54 @@ class JobSearchDuplicateToolTest extends TestCase
         $this->assertStringContainsString('limit of 10 sources', $budget->reserve(1, 10));
     }
 
+    public function test_jina_budget_preserves_capacity_for_competing_runs_and_reclaims_unused_shares(): void
+    {
+        $start = now()->startOfSecond();
+        $this->travelTo($start);
+        $owner = User::factory()->create();
+        $first = $this->runFor($owner, 'First', 'running');
+        $second = $this->runFor($owner, 'Second', 'running');
+        $third = $this->runFor($owner, 'Third', 'running');
+        $budget = app(JinaReaderBudget::class);
+
+        for ($request = 0; $request < 9; $request++) {
+            $this->assertNull($budget->reserve($first->id, 0));
+        }
+        $this->assertNull($budget->reserve($second->id, 0));
+        $this->assertNull($budget->reserve($first->id, 0));
+        $this->assertStringContainsString('other active searches', $budget->reserve($first->id, 0));
+        $this->assertNull($budget->reserve($second->id, 0));
+        $second->update(['status' => 'completed']);
+        $this->assertNull($budget->reserve($first->id, 0));
+        $this->assertNull($budget->reserve($third->id, 0));
+        $this->assertStringContainsString('other active searches', $budget->reserve($first->id, 0));
+
+        $this->travelTo($start->copy()->addSeconds(31));
+        $this->assertNull($budget->reserve($first->id, 0));
+    }
+
+    public function test_jina_page_can_be_revisited_after_a_budget_refusal(): void
+    {
+        $run = $this->runFor(User::factory()->create(), 'Search', 'running');
+        $url = URL::temporarySignedRoute('job-search-runs.tools', now()->addMinute(), ['runId' => $run->id], absolute: false);
+        $listingUrl = 'https://example.com/jobs';
+        $this->mock(PublicJobPage::class)->shouldReceive('isReadable')->twice()->andReturnTrue();
+        $this->mock(JinaReaderBudget::class)->shouldReceive('reserve')->with($run->id, 0)->twice()
+            ->andReturn('Jina Reader is reserving requests for other active searches.', null);
+        Http::preventStrayRequests();
+        Http::fake(['https://r.jina.ai/' => Http::response(['data' => [
+            'httpStatus' => 200, 'finalUrl' => $listingUrl, 'content' => '# Developer position',
+        ]])]);
+        $this->progress($url, ['source' => 0, 'status' => 'searching'])->assertOk();
+
+        $input = ['source' => 0, 'url' => $listingUrl, 'reason' => 'unreadable_content'];
+        $this->readPage($url, $input)->assertOk()->assertJsonPath('result.isError', true);
+        Http::assertNothingSent();
+        $this->readPage($url, $input)->assertOk()->assertJsonPath('result.structuredContent.content', '# Developer position');
+        $this->readPage($url, $input)->assertOk()->assertJsonPath('result.isError', true);
+        Http::assertSentCount(1);
+    }
+
     public function test_reader_rejects_a_challenge_even_when_provider_returns_http_success(): void
     {
         $run = $this->runFor(User::factory()->create(), 'Search', 'running');
