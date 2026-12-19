@@ -104,7 +104,7 @@ class CodingAgentRunner
         $browser = $this->codexBrowserServer();
         $servers = array_filter([
             $browser,
-            $searchToolsUrl === null ? null : 'jobscout={url='.json_encode($searchToolsUrl, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES).',enabled_tools=["check_job_duplicates","save_job_offers","report_job_source_progress"]}',
+            $searchToolsUrl === null ? null : 'jobscout={url='.json_encode($searchToolsUrl, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES).',enabled_tools=["check_job_duplicates","save_job_offers","report_job_source_progress","read_public_job_page"]}',
         ]);
 
         return [

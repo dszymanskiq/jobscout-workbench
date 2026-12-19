@@ -6,16 +6,20 @@ use App\Enums\CodingAgent;
 use App\Models\JobSearchRun;
 use App\Models\JobType;
 use App\Models\User;
+use App\Services\JobSearch\JinaReaderBudget;
 use App\Services\JobSearch\JobSearch;
 use App\Services\JobSearch\JobSearchAgent;
+use App\Services\JobSearch\PublicJobPage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
+use Psr\Http\Message\UriInterface;
 use Symfony\Component\Process\Exception\ProcessTimedOutException as SymfonyTimeout;
 use Symfony\Component\Process\Process as SymfonyProcess;
 use Tests\TestCase;
@@ -46,7 +50,8 @@ class JobSearchDuplicateToolTest extends TestCase
                 ->assertJsonPath('result.tools.0.name', 'check_job_duplicates')
                 ->assertJsonPath('result.tools.0.annotations.readOnlyHint', true)
                 ->assertJsonPath('result.tools.1.name', 'save_job_offers')
-                ->assertJsonPath('result.tools.2.name', 'report_job_source_progress');
+                ->assertJsonPath('result.tools.2.name', 'report_job_source_progress')
+                ->assertJsonPath('result.tools.3.name', 'read_public_job_page');
 
             $this->lookup($url, [
                 ['url' => $savedUrl.'?utm_source=newsletter#details'],
@@ -71,6 +76,230 @@ class JobSearchDuplicateToolTest extends TestCase
         $this->assertDatabaseCount('job_offers', 33);
     }
 
+    public function test_reader_uses_only_public_urls_from_the_active_source_and_attempts_each_once(): void
+    {
+        $run = $this->runFor(User::factory()->create(), 'Search', 'running');
+        $run->update(['sources' => [
+            ['name' => 'First board', 'url' => 'https://example.com/jobs'],
+            ['name' => 'Second board', 'url' => 'https://another.example/jobs'],
+        ]]);
+        $url = URL::temporarySignedRoute('job-search-runs.tools', now()->addMinute(), ['runId' => $run->id], absolute: false);
+        $listingUrl = 'https://example.com/jobs/123?page=1';
+        $this->mock(PublicJobPage::class)->shouldReceive('isReadable')->once()
+            ->withArgs(fn (UriInterface $uri) => (string) $uri === $listingUrl)->andReturnTrue();
+        Http::preventStrayRequests();
+        Http::fake(['https://r.jina.ai/' => Http::response(['data' => [
+            'httpStatus' => 200, 'finalUrl' => $listingUrl, 'content' => '# Developer position',
+        ]])]);
+
+        $input = ['source' => 0, 'url' => $listingUrl, 'reason' => 'unreadable_content'];
+        $this->readPage($url, $input)->assertOk()->assertJsonPath('result.isError', true);
+        $this->progress($url, ['source' => 0, 'status' => 'searching'])->assertOk();
+        $this->readPage($url, array_replace($input, ['url' => 'https://another.example/jobs']))
+            ->assertOk()->assertJsonPath('result.isError', true);
+        $this->readPage($url, array_replace($input, ['url' => $listingUrl.'&access_token=secret']))
+            ->assertOk()->assertJsonPath('result.isError', true);
+        $this->readPage($url, $input)->assertOk()->assertJsonPath('result.structuredContent', [
+            'status' => 'read', 'provider' => 'jina_reader', 'url' => $listingUrl, 'content' => '# Developer position',
+            'shared_requests_remaining' => 19, 'run_requests_last_minute' => 1,
+        ]);
+        Http::assertSent(fn ($request) => $request->url() === 'https://r.jina.ai/'
+            && $request->data() === ['url' => $listingUrl] && ! $request->hasHeader('Authorization'));
+        $this->readPage($url, $input)->assertOk()->assertJsonPath('result.isError', true);
+        $this->progress($url, ['source' => 0, 'status' => 'exhausted'])->assertOk();
+        $this->readPage($url, ['source' => 1, 'url' => 'https://another.example/jobs', 'reason' => 'browser_timeout'])
+            ->assertOk()->assertJsonPath('result.isError', true);
+        Http::assertSentCount(1);
+    }
+
+    public function test_reader_keeps_access_failures_out_of_jina(): void
+    {
+        $run = $this->runFor(User::factory()->create(), 'Search', 'running');
+        $url = URL::temporarySignedRoute('job-search-runs.tools', now()->addMinute(), ['runId' => $run->id], absolute: false);
+        $this->mock(PublicJobPage::class)->shouldReceive('isReadable')->once()->andReturnFalse();
+        Http::preventStrayRequests();
+        Http::fake();
+        $this->progress($url, ['source' => 0, 'status' => 'searching'])->assertOk();
+
+        $input = ['source' => 0, 'url' => 'https://example.com/jobs', 'reason' => 'browser_timeout'];
+        $this->readPage($url, array_replace($input, ['reason' => 'access_denied']))
+            ->assertOk()->assertJsonPath('result.isError', true);
+        $this->readPage($url, $input)->assertOk()->assertJsonPath('result.isError', true);
+        $this->progress($url, ['source' => 0, 'status' => 'unavailable'])->assertOk();
+        $this->readPage($url, array_replace($input, ['url' => 'https://example.com/jobs/123']))
+            ->assertOk()->assertJsonPath('result.isError', true);
+        Http::assertNothingSent();
+    }
+
+    public function test_reader_checks_http_200_sign_in_gates_before_sending_a_url_to_jina(): void
+    {
+        $run = $this->runFor(User::factory()->create(), 'Search', 'running');
+        $url = URL::temporarySignedRoute('job-search-runs.tools', now()->addMinute(), ['runId' => $run->id], absolute: false);
+        $this->app->instance(PublicJobPage::class, new class extends PublicJobPage
+        {
+            protected function fetch(UriInterface $url): ?array
+            {
+                return [
+                    'status' => 200,
+                    'headers' => ['content-type' => 'text/html; charset=UTF-8'],
+                    'body' => match ($url->getPath()) {
+                        '/jobs/1' => '<title>Sign in</title><p>Please enter your email.</p>',
+                        '/jobs/2' => '<title>Developer</title><p>Sign <strong>in</strong> to view this job.</p>',
+                        '/jobs/3' => '<title>Developer</title><p>Zaloguj się, aby zobaczyć ofertę.</p>',
+                        default => '<title>Developer</title><nav><a>Sign in</a></nav><h1>Developer</h1><p>Build websites.</p><a>Sign in to apply</a>',
+                    },
+                ];
+            }
+        });
+        $publicUrl = 'https://example.com/jobs/4';
+        Http::preventStrayRequests();
+        Http::fake(['https://r.jina.ai/' => Http::response(['data' => [
+            'httpStatus' => 200, 'finalUrl' => $publicUrl, 'content' => '# Developer position',
+        ]])]);
+        $this->progress($url, ['source' => 0, 'status' => 'searching'])->assertOk();
+
+        foreach ([1, 2, 3] as $listing) {
+            $this->readPage($url, ['source' => 0, 'url' => "https://example.com/jobs/$listing", 'reason' => 'browser_timeout'])
+                ->assertOk()->assertJsonPath('result.isError', true);
+        }
+        Http::assertNothingSent();
+
+        $this->readPage($url, ['source' => 0, 'url' => $publicUrl, 'reason' => 'unreadable_content'])
+            ->assertOk()->assertJsonPath('result.structuredContent.content', '# Developer position');
+        Http::assertSentCount(1);
+    }
+
+    public function test_reader_budget_reports_shared_usage_and_the_time_to_the_next_slot(): void
+    {
+        $start = now()->startOfSecond();
+        $this->travelTo($start);
+        $owner = User::factory()->create();
+        $first = $this->runFor($owner, 'First', 'running');
+        $second = $this->runFor($owner, 'Second', 'running');
+        $third = $this->runFor($owner, 'Third', 'running');
+        $budget = app(JinaReaderBudget::class);
+
+        for ($request = 0; $request < 11; $request++) {
+            $this->assertSame('reserved', $budget->reserve($first->id)['status']);
+        }
+        $this->travelTo($start->copy()->addSeconds(10));
+        for ($request = 0; $request < 9; $request++) {
+            $this->assertSame('reserved', $budget->reserve($second->id)['status']);
+        }
+        $this->assertSame([
+            'status' => 'rate_limited',
+            'shared_requests_remaining' => 0,
+            'run_requests_last_minute' => 9,
+            'retry_after_seconds' => 50,
+        ], $budget->reserve($second->id));
+        $this->travelTo($start->copy()->addSeconds(59));
+        $this->assertSame(1, $budget->reserve($third->id)['retry_after_seconds']);
+        $this->travelTo($start->copy()->addMinute());
+        $this->assertSame([
+            'status' => 'reserved',
+            'shared_requests_remaining' => 10,
+            'run_requests_last_minute' => 1,
+        ], $budget->reserve($third->id));
+    }
+
+    public function test_reader_accepts_more_than_ten_sources_in_one_run(): void
+    {
+        $run = $this->runFor(User::factory()->create(), 'Search', 'running');
+        $sources = array_map(fn (int $index) => ['name' => "Board $index", 'url' => "https://board-$index.example/jobs"], range(0, 10));
+        $run->update(['sources' => $sources]);
+        $url = URL::temporarySignedRoute('job-search-runs.tools', now()->addMinute(), ['runId' => $run->id], absolute: false);
+        $this->mock(PublicJobPage::class)->shouldReceive('isReadable')->times(11)->andReturnTrue();
+        Http::preventStrayRequests();
+        Http::fake(['https://r.jina.ai/' => fn ($request) => Http::response(['data' => [
+            'httpStatus' => 200, 'finalUrl' => $request->data()['url'], 'content' => '# Developer position',
+        ]])]);
+
+        foreach ($sources as $index => $source) {
+            $this->progress($url, ['source' => $index, 'status' => 'searching'])->assertOk();
+            $this->readPage($url, ['source' => $index, 'url' => $source['url'], 'reason' => 'unreadable_content'])
+                ->assertOk()->assertJsonPath('result.structuredContent.status', 'read')
+                ->assertJsonPath('result.structuredContent.run_requests_last_minute', $index + 1);
+            $this->progress($url, ['source' => $index, 'status' => 'exhausted'])->assertOk();
+        }
+
+        Http::assertSentCount(11);
+    }
+
+    public function test_jina_budget_preserves_capacity_for_competing_runs_and_reclaims_unused_shares(): void
+    {
+        $start = now()->startOfSecond();
+        $this->travelTo($start);
+        $owner = User::factory()->create();
+        $first = $this->runFor($owner, 'First', 'running');
+        $second = $this->runFor($owner, 'Second', 'running');
+        $third = $this->runFor($owner, 'Third', 'running');
+        $budget = app(JinaReaderBudget::class);
+
+        for ($request = 0; $request < 9; $request++) {
+            $this->assertSame('reserved', $budget->reserve($first->id)['status']);
+        }
+        $this->assertSame('reserved', $budget->reserve($second->id)['status']);
+        $this->assertSame('reserved', $budget->reserve($first->id)['status']);
+        $this->assertSame([
+            'status' => 'shared_capacity',
+            'shared_requests_remaining' => 9,
+            'run_requests_last_minute' => 10,
+            'retry_after_seconds' => 30,
+        ], $budget->reserve($first->id));
+        $this->assertSame('reserved', $budget->reserve($second->id)['status']);
+        $second->update(['status' => 'completed']);
+        $this->assertSame('reserved', $budget->reserve($first->id)['status']);
+        $this->assertSame('reserved', $budget->reserve($third->id)['status']);
+        $this->assertSame('shared_capacity', $budget->reserve($first->id)['status']);
+
+        $this->travelTo($start->copy()->addSeconds(31));
+        $this->assertSame('reserved', $budget->reserve($first->id)['status']);
+    }
+
+    public function test_jina_page_can_be_revisited_after_a_budget_refusal(): void
+    {
+        $run = $this->runFor(User::factory()->create(), 'Search', 'running');
+        $url = URL::temporarySignedRoute('job-search-runs.tools', now()->addMinute(), ['runId' => $run->id], absolute: false);
+        $listingUrl = 'https://example.com/jobs';
+        $this->mock(PublicJobPage::class)->shouldReceive('isReadable')->twice()->andReturnTrue();
+        $this->mock(JinaReaderBudget::class)->shouldReceive('reserve')->with($run->id)->twice()->andReturn(
+            ['status' => 'shared_capacity', 'shared_requests_remaining' => 7, 'run_requests_last_minute' => 10, 'retry_after_seconds' => 12],
+            ['status' => 'reserved', 'shared_requests_remaining' => 6, 'run_requests_last_minute' => 11],
+        );
+        Http::preventStrayRequests();
+        Http::fake(['https://r.jina.ai/' => Http::response(['data' => [
+            'httpStatus' => 200, 'finalUrl' => $listingUrl, 'content' => '# Developer position',
+        ]])]);
+        $this->progress($url, ['source' => 0, 'status' => 'searching'])->assertOk();
+
+        $input = ['source' => 0, 'url' => $listingUrl, 'reason' => 'unreadable_content'];
+        $this->readPage($url, $input)->assertOk()
+            ->assertJsonPath('result.structuredContent.status', 'shared_capacity')
+            ->assertJsonPath('result.structuredContent.retry_after_seconds', 12)
+            ->assertJsonPath('result.structuredContent.shared_requests_remaining', 7);
+        Http::assertNothingSent();
+        $this->readPage($url, $input)->assertOk()->assertJsonPath('result.structuredContent.content', '# Developer position');
+        $this->readPage($url, $input)->assertOk()->assertJsonPath('result.isError', true);
+        Http::assertSentCount(1);
+    }
+
+    public function test_reader_rejects_a_challenge_even_when_provider_returns_http_success(): void
+    {
+        $run = $this->runFor(User::factory()->create(), 'Search', 'running');
+        $url = URL::temporarySignedRoute('job-search-runs.tools', now()->addMinute(), ['runId' => $run->id], absolute: false);
+        $this->mock(PublicJobPage::class)->shouldReceive('isReadable')->once()->andReturnTrue();
+        Http::preventStrayRequests();
+        Http::fake(['https://r.jina.ai/' => Http::response(['data' => [
+            'httpStatus' => 200,
+            'finalUrl' => 'https://example.com/jobs',
+            'content' => "# Verify you are human\nEnable JavaScript and cookies to continue.",
+        ]])]);
+        $this->progress($url, ['source' => 0, 'status' => 'searching'])->assertOk();
+
+        $this->readPage($url, ['source' => 0, 'url' => 'https://example.com/jobs', 'reason' => 'unreadable_content'])
+            ->assertOk()->assertJsonPath('result.isError', true);
+    }
+
     public function test_codex_saves_during_the_run_and_returns_only_coverage_at_the_end(): void
     {
         $owner = User::factory()->create();
@@ -87,11 +316,14 @@ class JobSearchDuplicateToolTest extends TestCase
         config(['search.executables.codex' => PHP_BINARY, 'search.tools_base_url' => 'http://worker.test']);
 
         Process::fake(function (PendingProcess $process) use ($owner, $run) {
-            $this->assertStringContainsString('enabled_tools=["check_job_duplicates","save_job_offers","report_job_source_progress"]', implode(' ', $process->command));
+            $this->assertStringContainsString('enabled_tools=["check_job_duplicates","save_job_offers","report_job_source_progress","read_public_job_page"]', implode(' ', $process->command));
             $this->assertStringContainsString('Call report_job_source_progress with searching before opening each source', $process->input);
             $this->assertStringContainsString('Include progress with source, pages, and reviewed in each save_job_offers call', $process->input);
             $this->assertStringContainsString('Keep paging after pages with only duplicates.', $process->input);
             $this->assertStringContainsString('Use the receipt\'s remaining count.', $process->input);
+            $this->assertStringContainsString('Restart normal browsing at the next source.', $process->input);
+            $this->assertStringContainsString('20 requests per rolling minute across runs', $process->input);
+            $this->assertStringContainsString('If the reader returns retry_after_seconds, continue normal browsing', $process->input);
             $url = $this->toolUrl($process);
             $candidate = [
                 'source' => 2,
@@ -404,6 +636,11 @@ class JobSearchDuplicateToolTest extends TestCase
     private function progress(string $url, array $progress): TestResponse
     {
         return $this->mcp($url, 'tools/call', ['name' => 'report_job_source_progress', 'arguments' => $progress]);
+    }
+
+    private function readPage(string $url, array $input): TestResponse
+    {
+        return $this->mcp($url, 'tools/call', ['name' => 'read_public_job_page', 'arguments' => $input]);
     }
 
     private function toolUrl(PendingProcess $process): string
