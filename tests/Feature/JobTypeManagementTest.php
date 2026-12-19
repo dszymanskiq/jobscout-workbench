@@ -201,8 +201,8 @@ class JobTypeManagementTest extends TestCase
         $this->get(route('job-types.create'))->assertInertia(fn (Assert $page) => $page
             ->component('job-types/Form')
             ->where('jobType', null)
-            ->has('globalSources', 1)
-            ->where('globalSources.0.name', 'Global enabled'));
+            ->has('searchSources', 1)
+            ->where('searchSources.0.name', 'Global enabled'));
     }
 
     public function test_the_owner_can_delete_and_restore_a_type_with_its_sources(): void

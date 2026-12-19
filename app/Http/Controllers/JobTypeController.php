@@ -6,7 +6,6 @@ use App\Http\Requests\MoveJobTypeRequest;
 use App\Http\Requests\SaveJobTypeRequest;
 use App\Http\Resources\JobSourceResource;
 use App\Http\Resources\JobTypeResource;
-use App\Models\JobSource;
 use App\Models\JobType;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Arr;
@@ -133,12 +132,11 @@ class JobTypeController extends Controller
 
     private function form(?JobType $jobType): Response
     {
-        $globalSources = JobSource::global()->where('enabled', true)
-            ->orderBy('name')->get(['id', 'name', 'url']);
+        $searchSources = ($jobType ?? new JobType)->orderedSearchSources();
 
         return Inertia::render('job-types/Form', [
             'jobType' => $jobType === null ? null : JobTypeResource::make($jobType)->resolve(),
-            'globalSources' => JobSourceResource::collection($globalSources)->resolve(),
+            'searchSources' => JobSourceResource::collection($searchSources)->resolve(),
         ]);
     }
 }

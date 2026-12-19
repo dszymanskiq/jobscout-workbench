@@ -6,7 +6,6 @@ use App\Http\Resources\JobOfferResource;
 use App\Http\Resources\JobSearchRunResource;
 use App\Jobs\RunJobSearch;
 use App\Models\JobSearchRun;
-use App\Models\JobSource;
 use App\Models\JobType;
 use App\Services\QueueWorkerStatus;
 use Illuminate\Http\RedirectResponse;
@@ -48,17 +47,7 @@ class JobSearchRunController extends Controller
                 ]);
             }
 
-            $deferred = DB::table('job_type_deferred_sources')->where('job_type_id', $type->id)
-                ->pluck('starting_url', 'job_source_id');
-            $sources = JobSource::where('enabled', true)
-                ->where(fn ($query) => $query->global()->orWhere('job_type_id', $type->id))
-                ->orderByRaw('job_type_id IS NOT NULL')
-                ->orderBy('id')
-                ->get(['id', 'name', 'url', 'search_url'])
-                ->unique(fn (JobSource $source) => $source->search_url ?? $source->url)
-                ->sortBy(fn (JobSource $source) => $deferred->get($source->id) === ($source->search_url ?? $source->url))
-                ->values()
-                ->toArray();
+            $sources = $type->orderedSearchSources()->toArray();
 
             if ($sources === []) {
                 throw ValidationException::withMessages([

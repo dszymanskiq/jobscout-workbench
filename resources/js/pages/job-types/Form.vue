@@ -6,7 +6,7 @@ import type { JobTypeForm } from './types';
 
 const props = defineProps<{
     jobType: ({ id: number; exclusions: string[] | null } & Omit<JobTypeForm, 'exclusions'>) | null;
-    globalSources: { id: number; name: string; url: string }[];
+    searchSources: { id: number; name: string; url: string; search_url: string | null }[];
 }>();
 
 const advanced = ref<HTMLDetailsElement | null>(null);
@@ -133,12 +133,12 @@ function submit() {
                             <p id="broader-search-hint" class="field-hint">Follow listing and application links to other public websites when they appear on a configured source.</p>
                             <p v-if="form.errors.allow_other_websites" class="field-error">{{ form.errors.allow_other_websites }}</p>
 
-                            <h2>Inherited global sources</h2>
-                            <ul v-if="globalSources.length" class="inherited-list">
-                                <li v-for="source in globalSources" :key="source.id">
-                                    <strong>{{ source.name }}</strong> <span>{{ source.url }}</span>
+                            <h2>Saved search order</h2>
+                            <ol v-if="searchSources.length" class="search-order">
+                                <li v-for="source in searchSources" :key="source.id">
+                                    <strong>{{ source.name }}</strong> <span>{{ source.search_url ?? source.url }}</span>
                                 </li>
-                            </ul>
+                            </ol>
                             <p v-else class="field-hint">Enable shared sources in <Link href="/job-sources">Job sources</Link>.</p>
 
                             <h2>Additional sources</h2>
