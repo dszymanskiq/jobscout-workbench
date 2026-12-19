@@ -27,6 +27,7 @@ class ReportJobSourceProgress extends Tool
             'status' => $schema->string()->enum(self::STATUSES)->required(),
             'pages' => $schema->integer()->min(0),
             'reviewed' => $schema->integer()->min(0),
+            'defer_source' => $schema->boolean()->description('For partial coverage caused by access denial on the configured source’s results pages.'),
         ];
     }
 
@@ -37,6 +38,7 @@ class ReportJobSourceProgress extends Tool
             'status' => ['required', 'string', Rule::in(self::STATUSES)],
             'pages' => ['sometimes', 'required', 'integer:strict', 'min:0'],
             'reviewed' => ['sometimes', 'required', 'integer:strict', 'min:0'],
+            'defer_source' => ['sometimes', 'required', 'boolean:strict'],
         ]);
 
         return $this->search->reportProgress((int) request()->route('runId'), $progress)
