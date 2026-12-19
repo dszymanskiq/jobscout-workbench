@@ -69,7 +69,7 @@ class JobSearchTest extends TestCase
         $blocked = $type->sources()->create(['name' => 'Blocked board', 'url' => 'https://blocked.example/jobs']);
         $type->sources()->create(['name' => 'Available board', 'url' => 'https://available.example/jobs']);
         $this->fakeQueueWorker(CodingAgent::Codex);
-        $this->actingAs($owner);
+        $this->actingAs($owner)->withoutVite();
 
         $start = route('job-types.search-runs.store', $type);
         $this->post($start)->assertRedirectToRoute('home');
@@ -91,6 +91,10 @@ class JobSearchTest extends TestCase
         $this->post($start)->assertRedirectToRoute('home');
         $next = $type->searchRuns()->latest('id')->firstOrFail();
         $this->assertSame(['Second global board', 'Available board', 'Shared board', 'Blocked board'], array_column($next->sources, 'name'));
+        $this->get(route('job-types.edit', $type))->assertInertia(fn (Assert $page) => $page
+            ->where('searchSources', $next->sources));
+        $this->get(route('job-types.edit', $other))->assertInertia(fn (Assert $page) => $page
+            ->where('searchSources', $other->searchRuns()->sole()->sources));
         $next->update(['status' => 'running']);
         $this->assertTrue($search->reportProgress($next->id, ['source' => 2, 'status' => 'exhausted', 'pages' => 1]));
         $this->assertDatabaseMissing('job_type_deferred_sources', ['job_type_id' => $type->id, 'job_source_id' => $global->id]);

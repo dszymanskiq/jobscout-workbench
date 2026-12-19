@@ -58,15 +58,17 @@ class JobSourceManagementTest extends TestCase
             ->where('jobSource.search_url', 'https://a.example.test/search?remote=1'));
 
         $this->get(route('job-types.edit', $first))->assertInertia(fn (Assert $page) => $page
-            ->has('globalSources', 2)
-            ->where('globalSources.0.name', 'Source A')
-            ->where('globalSources.1.name', 'Source B')
+            ->has('searchSources', 3)
+            ->where('searchSources.0.name', 'Source A')
+            ->where('searchSources.0.search_url', 'https://a.example.test/search?remote=1')
+            ->where('searchSources.1.name', 'Source B')
+            ->where('searchSources.2.id', $additional->id)
             ->has('jobType.sources', 1)
             ->where('jobType.sources.0.id', $additional->id));
         $this->get(route('job-types.edit', $second))->assertInertia(fn (Assert $page) => $page
-            ->has('globalSources', 2)
-            ->where('globalSources.0.name', 'Source A')
-            ->where('globalSources.1.name', 'Source B')
+            ->has('searchSources', 2)
+            ->where('searchSources.0.name', 'Source A')
+            ->where('searchSources.1.name', 'Source B')
             ->has('jobType.sources', 0));
 
         $this->put(route('job-sources.update', $source), [
@@ -85,8 +87,9 @@ class JobSourceManagementTest extends TestCase
             'enabled' => false,
         ]);
         $this->get(route('job-types.edit', $first))->assertInertia(fn (Assert $page) => $page
-            ->has('globalSources', 1)
-            ->where('globalSources.0.name', 'Source B')
+            ->has('searchSources', 2)
+            ->where('searchSources.0.name', 'Source B')
+            ->where('searchSources.1.id', $additional->id)
             ->where('jobType.sources.0.id', $additional->id));
     }
 
