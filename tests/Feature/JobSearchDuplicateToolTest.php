@@ -8,14 +8,17 @@ use App\Models\JobType;
 use App\Models\User;
 use App\Services\JobSearch\JobSearch;
 use App\Services\JobSearch\JobSearchAgent;
+use App\Services\JobSearch\PublicJobPage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
+use Psr\Http\Message\UriInterface;
 use Symfony\Component\Process\Exception\ProcessTimedOutException as SymfonyTimeout;
 use Symfony\Component\Process\Process as SymfonyProcess;
 use Tests\TestCase;
@@ -46,7 +49,8 @@ class JobSearchDuplicateToolTest extends TestCase
                 ->assertJsonPath('result.tools.0.name', 'check_job_duplicates')
                 ->assertJsonPath('result.tools.0.annotations.readOnlyHint', true)
                 ->assertJsonPath('result.tools.1.name', 'save_job_offers')
-                ->assertJsonPath('result.tools.2.name', 'report_job_source_progress');
+                ->assertJsonPath('result.tools.2.name', 'report_job_source_progress')
+                ->assertJsonPath('result.tools.3.name', 'read_public_job_page');
 
             $this->lookup($url, [
                 ['url' => $savedUrl.'?utm_source=newsletter#details'],
@@ -71,6 +75,77 @@ class JobSearchDuplicateToolTest extends TestCase
         $this->assertDatabaseCount('job_offers', 33);
     }
 
+    public function test_reader_uses_only_public_urls_from_the_active_source_and_attempts_each_once(): void
+    {
+        $run = $this->runFor(User::factory()->create(), 'Search', 'running');
+        $run->update(['sources' => [
+            ['name' => 'First board', 'url' => 'https://example.com/jobs'],
+            ['name' => 'Second board', 'url' => 'https://another.example/jobs'],
+        ]]);
+        $url = URL::temporarySignedRoute('job-search-runs.tools', now()->addMinute(), ['runId' => $run->id], absolute: false);
+        $listingUrl = 'https://example.com/jobs/123?page=1';
+        $this->mock(PublicJobPage::class)->shouldReceive('isReadable')->once()
+            ->withArgs(fn (UriInterface $uri) => (string) $uri === $listingUrl)->andReturnTrue();
+        Http::preventStrayRequests();
+        Http::fake(['https://r.jina.ai/' => Http::response(['data' => [
+            'httpStatus' => 200, 'finalUrl' => $listingUrl, 'content' => '# Developer position',
+        ]])]);
+
+        $input = ['source' => 0, 'url' => $listingUrl, 'reason' => 'unreadable_content'];
+        $this->readPage($url, $input)->assertOk()->assertJsonPath('result.isError', true);
+        $this->progress($url, ['source' => 0, 'status' => 'searching'])->assertOk();
+        $this->readPage($url, array_replace($input, ['url' => 'https://another.example/jobs']))
+            ->assertOk()->assertJsonPath('result.isError', true);
+        $this->readPage($url, array_replace($input, ['url' => $listingUrl.'&access_token=secret']))
+            ->assertOk()->assertJsonPath('result.isError', true);
+        $this->readPage($url, $input)->assertOk()->assertJsonPath('result.structuredContent', [
+            'provider' => 'jina_reader', 'url' => $listingUrl, 'content' => '# Developer position',
+        ]);
+        Http::assertSent(fn ($request) => $request->url() === 'https://r.jina.ai/'
+            && $request->data() === ['url' => $listingUrl] && ! $request->hasHeader('Authorization'));
+        $this->readPage($url, $input)->assertOk()->assertJsonPath('result.isError', true);
+        $this->progress($url, ['source' => 0, 'status' => 'exhausted'])->assertOk();
+        $this->readPage($url, ['source' => 1, 'url' => 'https://another.example/jobs', 'reason' => 'browser_timeout'])
+            ->assertOk()->assertJsonPath('result.isError', true);
+        Http::assertSentCount(1);
+    }
+
+    public function test_reader_keeps_access_failures_out_of_jina(): void
+    {
+        $run = $this->runFor(User::factory()->create(), 'Search', 'running');
+        $url = URL::temporarySignedRoute('job-search-runs.tools', now()->addMinute(), ['runId' => $run->id], absolute: false);
+        $this->mock(PublicJobPage::class)->shouldReceive('isReadable')->once()->andReturnFalse();
+        Http::preventStrayRequests();
+        Http::fake();
+        $this->progress($url, ['source' => 0, 'status' => 'searching'])->assertOk();
+
+        $input = ['source' => 0, 'url' => 'https://example.com/jobs', 'reason' => 'browser_timeout'];
+        $this->readPage($url, array_replace($input, ['reason' => 'access_denied']))
+            ->assertOk()->assertJsonPath('result.isError', true);
+        $this->readPage($url, $input)->assertOk()->assertJsonPath('result.isError', true);
+        $this->progress($url, ['source' => 0, 'status' => 'unavailable'])->assertOk();
+        $this->readPage($url, array_replace($input, ['url' => 'https://example.com/jobs/123']))
+            ->assertOk()->assertJsonPath('result.isError', true);
+        Http::assertNothingSent();
+    }
+
+    public function test_reader_rejects_a_challenge_even_when_provider_returns_http_success(): void
+    {
+        $run = $this->runFor(User::factory()->create(), 'Search', 'running');
+        $url = URL::temporarySignedRoute('job-search-runs.tools', now()->addMinute(), ['runId' => $run->id], absolute: false);
+        $this->mock(PublicJobPage::class)->shouldReceive('isReadable')->once()->andReturnTrue();
+        Http::preventStrayRequests();
+        Http::fake(['https://r.jina.ai/' => Http::response(['data' => [
+            'httpStatus' => 200,
+            'finalUrl' => 'https://example.com/jobs',
+            'content' => "# Verify you are human\nEnable JavaScript and cookies to continue.",
+        ]])]);
+        $this->progress($url, ['source' => 0, 'status' => 'searching'])->assertOk();
+
+        $this->readPage($url, ['source' => 0, 'url' => 'https://example.com/jobs', 'reason' => 'unreadable_content'])
+            ->assertOk()->assertJsonPath('result.isError', true);
+    }
+
     public function test_codex_saves_during_the_run_and_returns_only_coverage_at_the_end(): void
     {
         $owner = User::factory()->create();
@@ -87,11 +162,12 @@ class JobSearchDuplicateToolTest extends TestCase
         config(['search.executables.codex' => PHP_BINARY, 'search.tools_base_url' => 'http://worker.test']);
 
         Process::fake(function (PendingProcess $process) use ($owner, $run) {
-            $this->assertStringContainsString('enabled_tools=["check_job_duplicates","save_job_offers","report_job_source_progress"]', implode(' ', $process->command));
+            $this->assertStringContainsString('enabled_tools=["check_job_duplicates","save_job_offers","report_job_source_progress","read_public_job_page"]', implode(' ', $process->command));
             $this->assertStringContainsString('Call report_job_source_progress with searching before opening each source', $process->input);
             $this->assertStringContainsString('Include progress with source, pages, and reviewed in each save_job_offers call', $process->input);
             $this->assertStringContainsString('Keep paging after pages with only duplicates.', $process->input);
             $this->assertStringContainsString('Use the receipt\'s remaining count.', $process->input);
+            $this->assertStringContainsString('Restart normal browsing at the next source.', $process->input);
             $url = $this->toolUrl($process);
             $candidate = [
                 'source' => 2,
@@ -404,6 +480,11 @@ class JobSearchDuplicateToolTest extends TestCase
     private function progress(string $url, array $progress): TestResponse
     {
         return $this->mcp($url, 'tools/call', ['name' => 'report_job_source_progress', 'arguments' => $progress]);
+    }
+
+    private function readPage(string $url, array $input): TestResponse
+    {
+        return $this->mcp($url, 'tools/call', ['name' => 'read_public_job_page', 'arguments' => $input]);
     }
 
     private function toolUrl(PendingProcess $process): string
