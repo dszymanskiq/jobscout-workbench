@@ -26,7 +26,7 @@ class ReadPublicJobPage extends Tool
 {
     private const REASONS = ['browser_timeout', 'unreadable_content'];
 
-    protected string $description = 'Read a public listings page for the current source with Jina Reader after a browser timeout or a page with no readable content. Access denials, rate limits, challenges and sign-in pages are ineligible.';
+    protected string $description = 'Read a public listings page for the current source with Jina Reader after a browser timeout or a page with no readable content. Returns current shared quota usage and, when JobScout delays a read, retry_after_seconds. Source access denials, rate limits, challenges and sign-in pages are ineligible.';
 
     public function __construct(private PublicJobPage $publicPage, private JinaReaderBudget $budget) {}
 
@@ -74,10 +74,11 @@ class ReadPublicJobPage extends Tool
             return Response::error('The page could not be reached directly as public content. Continue with the next accessible page or source.');
         }
 
-        if (($error = $this->budget->reserve($run->id, $input['source'])) !== null) {
+        $quota = $this->budget->reserve($run->id);
+        if ($quota['status'] !== 'reserved') {
             Cache::forget($attempt);
 
-            return Response::error($error);
+            return Response::structured(['provider' => 'jina_reader', 'url' => $url] + $quota);
         }
 
         try {
@@ -96,9 +97,10 @@ class ReadPublicJobPage extends Tool
         }
 
         return Response::structured([
+            'status' => 'read',
             'provider' => 'jina_reader',
             'url' => $url,
             'content' => mb_strcut($content, 0, 48_000),
-        ]);
+        ] + $quota);
     }
 }

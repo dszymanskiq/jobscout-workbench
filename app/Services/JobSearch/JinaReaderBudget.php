@@ -10,32 +10,27 @@ class JinaReaderBudget
 {
     public const REQUESTS_PER_MINUTE = 20;
 
-    public const SOURCES_PER_RUN = 10;
+    private const RATE_WINDOW_MS = 60_000;
 
     private const PREFIX = 'job-search:jina-reader:';
 
     private const DEMAND_WINDOW_MS = 30_000;
 
-    public function reserve(int $runId, int $source): ?string
+    /** @return array{status: string, shared_requests_remaining?: int, run_requests_last_minute?: int, retry_after_seconds?: int} */
+    public function reserve(int $runId): array
     {
         $cache = Cache::store('database');
 
         try {
-            return $cache->lock(self::PREFIX.'budget', 10)->block(1, function () use ($cache, $runId, $source): ?string {
-                $sourceKey = self::PREFIX.'sources:'.$runId;
+            return $cache->lock(self::PREFIX.'budget', 10)->block(1, function () use ($cache, $runId): array {
                 $rateKey = self::PREFIX.'requests';
                 $demandKey = self::PREFIX.'demand';
-                $sources = $cache->get($sourceKey, []);
-                $newSource = ! in_array($source, $sources, true);
-                if ($newSource && count($sources) >= self::SOURCES_PER_RUN) {
-                    return 'Jina Reader reached this run’s limit of '.self::SOURCES_PER_RUN.' sources. Continue with normal browsing.';
-                }
 
                 $now = now();
                 $timestamp = $now->getTimestampMs();
                 $requests = array_values(array_filter(
                     $cache->get($rateKey, []),
-                    static fn (array|int $request): bool => (is_int($request) ? $request : $request['sent_at']) > $timestamp - 60_000,
+                    static fn (array|int $request): bool => (is_int($request) ? $request : $request['sent_at']) > $timestamp - self::RATE_WINDOW_MS,
                 ));
                 $demand = array_filter(
                     $cache->get($demandKey, []),
@@ -48,35 +43,44 @@ class JinaReaderBudget
                 }
                 $cache->put($demandKey, $demand, $now->copy()->addSeconds(31));
 
-                $remaining = self::REQUESTS_PER_MINUTE - count($requests);
-                if ($remaining <= 0) {
-                    return 'Jina Reader reached the shared limit of '.self::REQUESTS_PER_MINUTE.' requests per minute. Continue with normal browsing.';
-                }
-                if ($remaining <= $this->reservedForOtherRuns($runId, $requests, array_keys($demand))) {
-                    return 'Jina Reader is reserving requests for other active searches. Continue with normal browsing.';
+                $remaining = max(0, self::REQUESTS_PER_MINUTE - count($requests));
+                $usage = array_count_values(array_column($requests, 'run_id'));
+                $runUsage = $usage[$runId] ?? 0;
+                // Preserve capacity for competing runs to catch up with this run's usage.
+                $behind = array_filter($demand, static fn (int $id): bool => ($usage[$id] ?? 0) < $runUsage, ARRAY_FILTER_USE_KEY);
+                $reserved = array_sum(array_map(
+                    static fn (int $id): int => $runUsage - ($usage[$id] ?? 0),
+                    array_keys($behind),
+                ));
+
+                if ($remaining <= $reserved) {
+                    $sentTimes = array_map(
+                        static fn (array|int $request): int => is_int($request) ? $request : $request['sent_at'],
+                        $requests,
+                    );
+                    $nextSlot = min($sentTimes) + self::RATE_WINDOW_MS;
+                    if ($remaining > 0) {
+                        $nextSlot = min($nextSlot, min($behind) + self::DEMAND_WINDOW_MS);
+                    }
+
+                    return [
+                        'status' => $remaining === 0 ? 'rate_limited' : 'shared_capacity',
+                        'shared_requests_remaining' => $remaining,
+                        'run_requests_last_minute' => $runUsage,
+                        'retry_after_seconds' => max(1, (int) ceil(($nextSlot - $timestamp) / 1000)),
+                    ];
                 }
 
                 $cache->put($rateKey, [...$requests, ['run_id' => $runId, 'sent_at' => $timestamp]], $now->copy()->addSeconds(65));
-                if ($newSource) {
-                    $cache->put($sourceKey, [...$sources, $source], $now->copy()->addHours(2));
-                }
 
-                return null;
+                return [
+                    'status' => 'reserved',
+                    'shared_requests_remaining' => $remaining - 1,
+                    'run_requests_last_minute' => $runUsage + 1,
+                ];
             });
         } catch (LockTimeoutException) {
-            return 'The Jina Reader budget is busy. Continue with normal browsing.';
+            return ['status' => 'budget_busy', 'retry_after_seconds' => 1];
         }
-    }
-
-    private function reservedForOtherRuns(int $runId, array $requests, array $competingRuns): int
-    {
-        $usage = array_count_values(array_column($requests, 'run_id'));
-        $currentUsage = $usage[$runId] ?? 0;
-
-        // Preserve enough capacity for competing runs to catch up with this run's current usage.
-        return array_sum(array_map(
-            static fn (int $id): int => max(0, $currentUsage - ($usage[$id] ?? 0)),
-            $competingRuns,
-        ));
     }
 }

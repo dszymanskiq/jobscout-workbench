@@ -100,7 +100,8 @@ class JobSearchDuplicateToolTest extends TestCase
         $this->readPage($url, array_replace($input, ['url' => $listingUrl.'&access_token=secret']))
             ->assertOk()->assertJsonPath('result.isError', true);
         $this->readPage($url, $input)->assertOk()->assertJsonPath('result.structuredContent', [
-            'provider' => 'jina_reader', 'url' => $listingUrl, 'content' => '# Developer position',
+            'status' => 'read', 'provider' => 'jina_reader', 'url' => $listingUrl, 'content' => '# Developer position',
+            'shared_requests_remaining' => 19, 'run_requests_last_minute' => 1,
         ]);
         Http::assertSent(fn ($request) => $request->url() === 'https://r.jina.ai/'
             && $request->data() === ['url' => $listingUrl] && ! $request->hasHeader('Authorization'));
@@ -168,26 +169,60 @@ class JobSearchDuplicateToolTest extends TestCase
         Http::assertSentCount(1);
     }
 
-    public function test_reader_budget_counts_distinct_sources_and_shares_the_rolling_rate_across_runs(): void
+    public function test_reader_budget_reports_shared_usage_and_the_time_to_the_next_slot(): void
     {
         $start = now()->startOfSecond();
         $this->travelTo($start);
+        $owner = User::factory()->create();
+        $first = $this->runFor($owner, 'First', 'running');
+        $second = $this->runFor($owner, 'Second', 'running');
+        $third = $this->runFor($owner, 'Third', 'running');
         $budget = app(JinaReaderBudget::class);
 
-        for ($source = 0; $source < 10; $source++) {
-            $this->assertNull($budget->reserve(1, $source));
+        for ($request = 0; $request < 11; $request++) {
+            $this->assertSame('reserved', $budget->reserve($first->id)['status']);
         }
-        $this->assertStringContainsString('limit of 10 sources', $budget->reserve(1, 10));
-        $this->assertNull($budget->reserve(1, 0));
+        $this->travelTo($start->copy()->addSeconds(10));
         for ($request = 0; $request < 9; $request++) {
-            $this->assertNull($budget->reserve(2, 0));
+            $this->assertSame('reserved', $budget->reserve($second->id)['status']);
         }
-        $this->assertStringContainsString('20 requests per minute', $budget->reserve(3, 0));
+        $this->assertSame([
+            'status' => 'rate_limited',
+            'shared_requests_remaining' => 0,
+            'run_requests_last_minute' => 9,
+            'retry_after_seconds' => 50,
+        ], $budget->reserve($second->id));
         $this->travelTo($start->copy()->addSeconds(59));
-        $this->assertStringContainsString('20 requests per minute', $budget->reserve(3, 0));
+        $this->assertSame(1, $budget->reserve($third->id)['retry_after_seconds']);
         $this->travelTo($start->copy()->addMinute());
-        $this->assertNull($budget->reserve(3, 0));
-        $this->assertStringContainsString('limit of 10 sources', $budget->reserve(1, 10));
+        $this->assertSame([
+            'status' => 'reserved',
+            'shared_requests_remaining' => 10,
+            'run_requests_last_minute' => 1,
+        ], $budget->reserve($third->id));
+    }
+
+    public function test_reader_accepts_more_than_ten_sources_in_one_run(): void
+    {
+        $run = $this->runFor(User::factory()->create(), 'Search', 'running');
+        $sources = array_map(fn (int $index) => ['name' => "Board $index", 'url' => "https://board-$index.example/jobs"], range(0, 10));
+        $run->update(['sources' => $sources]);
+        $url = URL::temporarySignedRoute('job-search-runs.tools', now()->addMinute(), ['runId' => $run->id], absolute: false);
+        $this->mock(PublicJobPage::class)->shouldReceive('isReadable')->times(11)->andReturnTrue();
+        Http::preventStrayRequests();
+        Http::fake(['https://r.jina.ai/' => fn ($request) => Http::response(['data' => [
+            'httpStatus' => 200, 'finalUrl' => $request->data()['url'], 'content' => '# Developer position',
+        ]])]);
+
+        foreach ($sources as $index => $source) {
+            $this->progress($url, ['source' => $index, 'status' => 'searching'])->assertOk();
+            $this->readPage($url, ['source' => $index, 'url' => $source['url'], 'reason' => 'unreadable_content'])
+                ->assertOk()->assertJsonPath('result.structuredContent.status', 'read')
+                ->assertJsonPath('result.structuredContent.run_requests_last_minute', $index + 1);
+            $this->progress($url, ['source' => $index, 'status' => 'exhausted'])->assertOk();
+        }
+
+        Http::assertSentCount(11);
     }
 
     public function test_jina_budget_preserves_capacity_for_competing_runs_and_reclaims_unused_shares(): void
@@ -201,19 +236,24 @@ class JobSearchDuplicateToolTest extends TestCase
         $budget = app(JinaReaderBudget::class);
 
         for ($request = 0; $request < 9; $request++) {
-            $this->assertNull($budget->reserve($first->id, 0));
+            $this->assertSame('reserved', $budget->reserve($first->id)['status']);
         }
-        $this->assertNull($budget->reserve($second->id, 0));
-        $this->assertNull($budget->reserve($first->id, 0));
-        $this->assertStringContainsString('other active searches', $budget->reserve($first->id, 0));
-        $this->assertNull($budget->reserve($second->id, 0));
+        $this->assertSame('reserved', $budget->reserve($second->id)['status']);
+        $this->assertSame('reserved', $budget->reserve($first->id)['status']);
+        $this->assertSame([
+            'status' => 'shared_capacity',
+            'shared_requests_remaining' => 9,
+            'run_requests_last_minute' => 10,
+            'retry_after_seconds' => 30,
+        ], $budget->reserve($first->id));
+        $this->assertSame('reserved', $budget->reserve($second->id)['status']);
         $second->update(['status' => 'completed']);
-        $this->assertNull($budget->reserve($first->id, 0));
-        $this->assertNull($budget->reserve($third->id, 0));
-        $this->assertStringContainsString('other active searches', $budget->reserve($first->id, 0));
+        $this->assertSame('reserved', $budget->reserve($first->id)['status']);
+        $this->assertSame('reserved', $budget->reserve($third->id)['status']);
+        $this->assertSame('shared_capacity', $budget->reserve($first->id)['status']);
 
         $this->travelTo($start->copy()->addSeconds(31));
-        $this->assertNull($budget->reserve($first->id, 0));
+        $this->assertSame('reserved', $budget->reserve($first->id)['status']);
     }
 
     public function test_jina_page_can_be_revisited_after_a_budget_refusal(): void
@@ -222,8 +262,10 @@ class JobSearchDuplicateToolTest extends TestCase
         $url = URL::temporarySignedRoute('job-search-runs.tools', now()->addMinute(), ['runId' => $run->id], absolute: false);
         $listingUrl = 'https://example.com/jobs';
         $this->mock(PublicJobPage::class)->shouldReceive('isReadable')->twice()->andReturnTrue();
-        $this->mock(JinaReaderBudget::class)->shouldReceive('reserve')->with($run->id, 0)->twice()
-            ->andReturn('Jina Reader is reserving requests for other active searches.', null);
+        $this->mock(JinaReaderBudget::class)->shouldReceive('reserve')->with($run->id)->twice()->andReturn(
+            ['status' => 'shared_capacity', 'shared_requests_remaining' => 7, 'run_requests_last_minute' => 10, 'retry_after_seconds' => 12],
+            ['status' => 'reserved', 'shared_requests_remaining' => 6, 'run_requests_last_minute' => 11],
+        );
         Http::preventStrayRequests();
         Http::fake(['https://r.jina.ai/' => Http::response(['data' => [
             'httpStatus' => 200, 'finalUrl' => $listingUrl, 'content' => '# Developer position',
@@ -231,7 +273,10 @@ class JobSearchDuplicateToolTest extends TestCase
         $this->progress($url, ['source' => 0, 'status' => 'searching'])->assertOk();
 
         $input = ['source' => 0, 'url' => $listingUrl, 'reason' => 'unreadable_content'];
-        $this->readPage($url, $input)->assertOk()->assertJsonPath('result.isError', true);
+        $this->readPage($url, $input)->assertOk()
+            ->assertJsonPath('result.structuredContent.status', 'shared_capacity')
+            ->assertJsonPath('result.structuredContent.retry_after_seconds', 12)
+            ->assertJsonPath('result.structuredContent.shared_requests_remaining', 7);
         Http::assertNothingSent();
         $this->readPage($url, $input)->assertOk()->assertJsonPath('result.structuredContent.content', '# Developer position');
         $this->readPage($url, $input)->assertOk()->assertJsonPath('result.isError', true);
@@ -277,7 +322,8 @@ class JobSearchDuplicateToolTest extends TestCase
             $this->assertStringContainsString('Keep paging after pages with only duplicates.', $process->input);
             $this->assertStringContainsString('Use the receipt\'s remaining count.', $process->input);
             $this->assertStringContainsString('Restart normal browsing at the next source.', $process->input);
-            $this->assertStringContainsString('20 requests per minute across runs and at most 10 distinct sources per run', $process->input);
+            $this->assertStringContainsString('20 requests per rolling minute across runs', $process->input);
+            $this->assertStringContainsString('If the reader returns retry_after_seconds, continue normal browsing', $process->input);
             $url = $this->toolUrl($process);
             $candidate = [
                 'source' => 2,
