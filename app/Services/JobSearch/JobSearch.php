@@ -5,6 +5,7 @@ namespace App\Services\JobSearch;
 use App\Enums\CodingAgent;
 use App\Models\JobOffer;
 use App\Models\JobSearchRun;
+use App\Models\JobSource;
 use App\Models\User;
 use App\Services\CodingAgentException;
 use App\Support\JobListingUrl;
@@ -76,6 +77,7 @@ class JobSearch
 
             if (in_array($coverage[$index]['status'], ['pending', 'searching'], true)) {
                 $coverage[$index]['status'] = $progress['status'];
+                $this->updateSourcePriority($run, $index, $coverage[$index], $progress);
             }
             if ($coverage[$index]['status'] !== 'skipped_limit') {
                 $this->recordCounts($coverage[$index], $progress);
@@ -203,7 +205,37 @@ class JobSearch
         ];
     }
 
-    private function reportedCoverage(array $coverage, mixed $reports): array
+    private function updateSourcePriority(JobSearchRun $run, int $index, array &$coverage, array $report): void
+    {
+        $status = $coverage['status'];
+        $defer = $status === 'unavailable' || ($status === 'partial' && ($report['defer_source'] ?? false) === true);
+        $sourceId = $run->sources[$index]['id'] ?? null;
+        if ((! $defer && $status !== 'exhausted') || $sourceId === null
+            || $run->agent !== CodingAgent::Codex || $run->user_id === null) {
+            return;
+        }
+
+        $source = JobSource::whereKey($sourceId)->where('enabled', true)
+            ->where(fn ($query) => $query->global()->orWhere('job_type_id', $run->job_type_id))
+            ->lockForUpdate()->first();
+        if ($source === null || ($source->search_url ?? $source->url) !== $coverage['url']) {
+            return;
+        }
+
+        $key = ['job_type_id' => $run->job_type_id, 'job_source_id' => $source->id];
+        $deferred = DB::table('job_type_deferred_sources');
+        if ($defer) {
+            $deferred->upsert($key + ['starting_url' => $coverage['url']], array_keys($key), ['starting_url']);
+            $note = 'Scheduled last in future searches for this job type.';
+            if (! in_array($note, $coverage['notes'], true)) {
+                $coverage['notes'][] = $note;
+            }
+        } else {
+            $deferred->where($key)->delete();
+        }
+    }
+
+    private function reportedCoverage(JobSearchRun $run, array $coverage, mixed $reports): array
     {
         $statuses = ['exhausted', 'partial', 'unavailable', 'skipped'];
 
@@ -218,6 +250,7 @@ class JobSearch
             $status = in_array($report['status'] ?? null, $statuses, true) ? $report['status'] : 'partial';
             if (in_array($coverage[$index]['status'], ['pending', 'searching', 'partial'], true)) {
                 $coverage[$index]['status'] = $status;
+                $this->updateSourcePriority($run, $index, $coverage[$index], $report);
             }
             $this->recordCounts($coverage[$index], $report);
             $coverage[$index]['unverified'] += max(0, is_int($report['unverified'] ?? null) ? $report['unverified'] : 0);
@@ -336,7 +369,7 @@ class JobSearch
                 return;
             }
 
-            $coverage = $this->reportedCoverage($locked->coverage ?? $locked->initialCoverage(), $reports);
+            $coverage = $this->reportedCoverage($locked, $locked->coverage ?? $locked->initialCoverage(), $reports);
             foreach ($coverage as &$source) {
                 if ($source['status'] === 'pending') {
                     $source['status'] = 'unreported';
