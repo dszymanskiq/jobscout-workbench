@@ -24,9 +24,9 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 #[IsReadOnly]
 class ReadPublicJobPage extends Tool
 {
-    private const REASONS = ['browser_timeout', 'unreadable_content'];
+    private const REASONS = ['browser_timeout', 'unreadable_content', 'access_denied'];
 
-    protected string $description = 'Read a public listings page for the current source with Jina Reader after a browser timeout or a page with no readable content. Returns current shared quota usage and, when JobScout delays a read, retry_after_seconds. Source access denials, rate limits, challenges and sign-in pages are ineligible.';
+    protected string $description = 'Read a public listings page for the current source with Jina Reader after a browser timeout, a page with no readable content, or an HTTP 401, 403, or 429 response. Returns current shared quota usage and, when JobScout delays a read, retry_after_seconds. HTTP 401/403/429 responses are ineligible when they require authentication or contain a sign-in gate; other access failures remain ineligible.';
 
     public function __construct(private PublicJobPage $publicPage, private JinaReaderBudget $budget) {}
 
@@ -70,7 +70,7 @@ class ReadPublicJobPage extends Tool
         if (! Cache::add($attempt, true, now()->addHour())) {
             return Response::error('The reader was already attempted for this page.');
         }
-        if (! $this->publicPage->isReadable($uri)) {
+        if (! $this->publicPage->isReaderEligible($uri)) {
             return Response::error('The page could not be reached directly as public content. Continue with the next accessible page or source.');
         }
 
