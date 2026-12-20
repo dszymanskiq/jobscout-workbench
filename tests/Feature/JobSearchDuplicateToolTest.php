@@ -112,7 +112,7 @@ class JobSearchDuplicateToolTest extends TestCase
         Http::assertSentCount(1);
     }
 
-    public function test_reader_falls_back_for_403_cloudflare_and_keeps_other_access_failures_out_of_jina(): void
+    public function test_reader_falls_back_for_401_403_429_and_keeps_auth_gates_out_of_jina(): void
     {
         $run = $this->runFor(User::factory()->create(), 'Search', 'running');
         $url = URL::temporarySignedRoute('job-search-runs.tools', now()->addMinute(), ['runId' => $run->id], absolute: false);
@@ -126,6 +126,16 @@ class JobSearchDuplicateToolTest extends TestCase
                         'headers' => ['content-type' => 'text/html; charset=UTF-8', 'cf-mitigated' => 'challenge'],
                         'body' => '<title>Just a moment...</title><p>Verify you are human. Enable JavaScript and cookies to continue.</p>',
                     ],
+                    '/jobs/unauthorized' => [
+                        'status' => 401,
+                        'headers' => ['content-type' => 'text/html; charset=UTF-8'],
+                        'body' => '<title>Unauthorized</title>',
+                    ],
+                    '/jobs/rate-limited' => [
+                        'status' => 429,
+                        'headers' => ['content-type' => 'text/html; charset=UTF-8'],
+                        'body' => '<title>Too many requests</title>',
+                    ],
                     '/jobs/sign-in' => [
                         'status' => 403,
                         'headers' => ['content-type' => 'text/html; charset=UTF-8'],
@@ -136,36 +146,43 @@ class JobSearchDuplicateToolTest extends TestCase
                         'headers' => ['content-type' => 'text/html; charset=UTF-8', 'www-authenticate' => 'Basic realm="jobs"'],
                         'body' => '<title>Access denied</title>',
                     ],
-                    '/jobs/unauthorized' => [
+                    '/jobs/unauthorized-sign-in' => [
                         'status' => 401,
                         'headers' => ['content-type' => 'text/html; charset=UTF-8'],
                         'body' => '<title>Sign in</title>',
                     ],
-                    '/jobs/rate-limited' => [
-                        'status' => 429,
+                    '/jobs/unauthorized-authenticated' => [
+                        'status' => 401,
+                        'headers' => ['content-type' => 'text/html; charset=UTF-8', 'www-authenticate' => 'Bearer realm="jobs"'],
+                        'body' => '<title>Unauthorized</title>',
+                    ],
+                    '/jobs/not-found' => [
+                        'status' => 404,
                         'headers' => ['content-type' => 'text/html; charset=UTF-8'],
-                        'body' => '<title>Too many requests</title>',
+                        'body' => '<title>Not found</title>',
                     ],
                 };
             }
         });
         Http::preventStrayRequests();
-        Http::fake(['https://r.jina.ai/' => Http::response(['data' => [
-            'httpStatus' => 200, 'finalUrl' => 'https://example.com/jobs/cloudflare', 'content' => '# Developer position',
+        Http::fake(['https://r.jina.ai/' => fn ($request) => Http::response(['data' => [
+            'httpStatus' => 200, 'finalUrl' => $request->data()['url'], 'content' => '# Developer position',
         ]])]);
         $this->progress($url, ['source' => 0, 'status' => 'searching'])->assertOk();
 
-        foreach (['/jobs/sign-in', '/jobs/authenticated', '/jobs/unauthorized', '/jobs/rate-limited'] as $path) {
+        foreach (['/jobs/sign-in', '/jobs/authenticated', '/jobs/unauthorized-sign-in', '/jobs/unauthorized-authenticated', '/jobs/not-found'] as $path) {
             $this->readPage($url, ['source' => 0, 'url' => 'https://example.com'.$path, 'reason' => 'access_denied'])
                 ->assertOk()->assertJsonPath('result.isError', true);
         }
         Http::assertNothingSent();
 
-        $this->readPage($url, ['source' => 0, 'url' => 'https://example.com/jobs/cloudflare', 'reason' => 'access_denied'])
-            ->assertOk()
-            ->assertJsonPath('result.structuredContent.status', 'read')
-            ->assertJsonPath('result.structuredContent.content', '# Developer position');
-        Http::assertSentCount(1);
+        foreach (['/jobs/cloudflare', '/jobs/unauthorized', '/jobs/rate-limited'] as $path) {
+            $this->readPage($url, ['source' => 0, 'url' => 'https://example.com'.$path, 'reason' => 'access_denied'])
+                ->assertOk()
+                ->assertJsonPath('result.structuredContent.status', 'read')
+                ->assertJsonPath('result.structuredContent.content', '# Developer position');
+        }
+        Http::assertSentCount(3);
     }
 
     public function test_reader_checks_http_200_sign_in_gates_before_sending_a_url_to_jina(): void
@@ -359,10 +376,10 @@ class JobSearchDuplicateToolTest extends TestCase
             $this->assertStringContainsString('Keep paging after pages with only duplicates.', $process->input);
             $this->assertStringContainsString('Use the receipt\'s remaining count.', $process->input);
             $this->assertStringContainsString('Restart normal browsing at the next source.', $process->input);
-            $this->assertStringContainsString('After a browser timeout, a page without readable content, or an HTTP 403 or Cloudflare access challenge, try read_public_job_page once', $process->input);
-            $this->assertStringContainsString('Use reason access_denied after a 403 or Cloudflare challenge.', $process->input);
-            $this->assertStringContainsString('An HTTP 401 or 429, or a sign-in requirement, remains an access restriction.', $process->input);
-            $this->assertStringNotContainsString('An HTTP 401, 403, 429, Cloudflare or other access challenge, or sign-in requirement is an access restriction.', $process->input);
+            $this->assertStringContainsString('After a browser timeout, a page without readable content, or an HTTP 401, 403, or 429 response, try read_public_job_page once', $process->input);
+            $this->assertStringContainsString('Use reason access_denied after those errors.', $process->input);
+            $this->assertStringContainsString('An authentication challenge (WWW-Authenticate header) or an explicit sign-in requirement remains an access restriction.', $process->input);
+            $this->assertStringNotContainsString('An HTTP 401 or 429, or a sign-in requirement, remains an access restriction.', $process->input);
             $this->assertStringContainsString('20 requests per rolling minute across runs', $process->input);
             $this->assertStringContainsString('If the reader returns retry_after_seconds, continue normal browsing', $process->input);
             $url = $this->toolUrl($process);

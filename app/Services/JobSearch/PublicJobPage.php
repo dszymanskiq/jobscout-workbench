@@ -18,9 +18,9 @@ class PublicJobPage
             return false;
         }
 
-        // A 403 block or Cloudflare challenge can still be readable through Jina.
-        // Keep explicit sign-in gates out of the fallback.
-        if ($status === 403) {
+        // Access blocks can still be readable through Jina. Keep explicit
+        // authentication challenges and sign-in gates out of the fallback.
+        if (in_array($status, [401, 403, 429], true)) {
             return ! self::hasSignInGate($body);
         }
 

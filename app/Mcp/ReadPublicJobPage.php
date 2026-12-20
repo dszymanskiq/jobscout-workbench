@@ -26,7 +26,7 @@ class ReadPublicJobPage extends Tool
 {
     private const REASONS = ['browser_timeout', 'unreadable_content', 'access_denied'];
 
-    protected string $description = 'Read a public listings page for the current source with Jina Reader after a browser timeout, a page with no readable content, or an HTTP 403/Cloudflare access challenge. Returns current shared quota usage and, when JobScout delays a read, retry_after_seconds. HTTP 401, 429 and sign-in gates remain ineligible.';
+    protected string $description = 'Read a public listings page for the current source with Jina Reader after a browser timeout, a page with no readable content, or an HTTP 401, 403, or 429 response. Returns current shared quota usage and, when JobScout delays a read, retry_after_seconds. HTTP 401/403/429 responses are ineligible when they require authentication or contain a sign-in gate; other access failures remain ineligible.';
 
     public function __construct(private PublicJobPage $publicPage, private JinaReaderBudget $budget) {}
 
