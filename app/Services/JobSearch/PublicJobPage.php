@@ -6,7 +6,7 @@ use Psr\Http\Message\UriInterface;
 
 class PublicJobPage
 {
-    public function isReadable(UriInterface $url): bool
+    public function isReaderEligible(UriInterface $url): bool
     {
         $response = $this->fetch($url);
         if ($response === null) {
@@ -14,8 +14,17 @@ class PublicJobPage
         }
 
         ['status' => $status, 'headers' => $headers, 'body' => $body] = $response;
+        if (isset($headers['www-authenticate'])) {
+            return false;
+        }
 
-        return $status === 200 && ! isset($headers['cf-mitigated']) && ! isset($headers['www-authenticate'])
+        // A 403 block or Cloudflare challenge can still be readable through Jina.
+        // Keep explicit sign-in gates out of the fallback.
+        if ($status === 403) {
+            return ! self::hasSignInGate($body);
+        }
+
+        return $status === 200 && ! isset($headers['cf-mitigated'])
             && preg_match('~^(?:text/(?:html|plain|markdown)|application/xhtml\+xml)(?:;|$)~i', $headers['content-type'] ?? '') === 1
             && trim($body) !== '' && ! self::hasAccessRestriction($body);
     }
@@ -76,16 +85,11 @@ class PublicJobPage
 
     public static function hasAccessRestriction(string $text): bool
     {
-        $challenge = <<<'PATTERN'
-            ~cf-chl- | /cdn-cgi/challenge-platform/ | captcha-delivery\.com/captcha | errors\.edgesuite\.net
-            | enable\x20javascript\x20and\x20cookies\x20to\x20continue
-            | ^\h*(?:\#{1,6}\h*)?(?:access\x20denied|request\x20blocked|verify\x20you\x20are\x20human)\h*[.!]?\h*$
-            | <title>\s*(?:just\x20a\x20moment|access\x20denied|request\x20blocked|security\x20check)\b~imx
-            PATTERN;
-        if (preg_match($challenge, $text) === 1) {
-            return true;
-        }
+        return self::hasChallengeOrBlock($text) || self::hasSignInGate($text);
+    }
 
+    public static function hasSignInGate(string $text): bool
+    {
         $signIn = '(?:sign[\s-]*in|log[\s-]*in|logowanie|zaloguj\s+się)';
         if (preg_match('~(?:<title\b[^>]*>|^\h*#{1,2}\h+)\s*'.$signIn.'\b(?=\s*(?:</title>|[|:–—-]|$))~imu', $text) === 1) {
             return true;
@@ -102,5 +106,17 @@ class PublicJobPage
             PATTERN;
 
         return preg_match($signInRequirement, $visible) === 1;
+    }
+
+    private static function hasChallengeOrBlock(string $text): bool
+    {
+        $challenge = <<<'PATTERN'
+            ~cf-chl- | /cdn-cgi/challenge-platform/ | captcha-delivery\.com/captcha | errors\.edgesuite\.net
+            | enable\x20javascript\x20and\x20cookies\x20to\x20continue
+            | ^\h*(?:\#{1,6}\h*)?(?:access\x20denied|request\x20blocked|verify\x20you\x20are\x20human)\h*[.!]?\h*$
+            | <title>\s*(?:just\x20a\x20moment|access\x20denied|request\x20blocked|security\x20check)\b~imx
+            PATTERN;
+
+        return preg_match($challenge, $text) === 1;
     }
 }

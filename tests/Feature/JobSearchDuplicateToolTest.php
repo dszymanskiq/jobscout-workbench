@@ -85,7 +85,7 @@ class JobSearchDuplicateToolTest extends TestCase
         ]]);
         $url = URL::temporarySignedRoute('job-search-runs.tools', now()->addMinute(), ['runId' => $run->id], absolute: false);
         $listingUrl = 'https://example.com/jobs/123?page=1';
-        $this->mock(PublicJobPage::class)->shouldReceive('isReadable')->once()
+        $this->mock(PublicJobPage::class)->shouldReceive('isReaderEligible')->once()
             ->withArgs(fn (UriInterface $uri) => (string) $uri === $listingUrl)->andReturnTrue();
         Http::preventStrayRequests();
         Http::fake(['https://r.jina.ai/' => Http::response(['data' => [
@@ -112,23 +112,60 @@ class JobSearchDuplicateToolTest extends TestCase
         Http::assertSentCount(1);
     }
 
-    public function test_reader_keeps_access_failures_out_of_jina(): void
+    public function test_reader_falls_back_for_403_cloudflare_and_keeps_other_access_failures_out_of_jina(): void
     {
         $run = $this->runFor(User::factory()->create(), 'Search', 'running');
         $url = URL::temporarySignedRoute('job-search-runs.tools', now()->addMinute(), ['runId' => $run->id], absolute: false);
-        $this->mock(PublicJobPage::class)->shouldReceive('isReadable')->once()->andReturnFalse();
+        $this->app->instance(PublicJobPage::class, new class extends PublicJobPage
+        {
+            protected function fetch(UriInterface $url): ?array
+            {
+                return match ($url->getPath()) {
+                    '/jobs/cloudflare' => [
+                        'status' => 403,
+                        'headers' => ['content-type' => 'text/html; charset=UTF-8', 'cf-mitigated' => 'challenge'],
+                        'body' => '<title>Just a moment...</title><p>Verify you are human. Enable JavaScript and cookies to continue.</p>',
+                    ],
+                    '/jobs/sign-in' => [
+                        'status' => 403,
+                        'headers' => ['content-type' => 'text/html; charset=UTF-8'],
+                        'body' => '<title>Sign in</title><p>Please sign in to continue.</p>',
+                    ],
+                    '/jobs/authenticated' => [
+                        'status' => 403,
+                        'headers' => ['content-type' => 'text/html; charset=UTF-8', 'www-authenticate' => 'Basic realm="jobs"'],
+                        'body' => '<title>Access denied</title>',
+                    ],
+                    '/jobs/unauthorized' => [
+                        'status' => 401,
+                        'headers' => ['content-type' => 'text/html; charset=UTF-8'],
+                        'body' => '<title>Sign in</title>',
+                    ],
+                    '/jobs/rate-limited' => [
+                        'status' => 429,
+                        'headers' => ['content-type' => 'text/html; charset=UTF-8'],
+                        'body' => '<title>Too many requests</title>',
+                    ],
+                };
+            }
+        });
         Http::preventStrayRequests();
-        Http::fake();
+        Http::fake(['https://r.jina.ai/' => Http::response(['data' => [
+            'httpStatus' => 200, 'finalUrl' => 'https://example.com/jobs/cloudflare', 'content' => '# Developer position',
+        ]])]);
         $this->progress($url, ['source' => 0, 'status' => 'searching'])->assertOk();
 
-        $input = ['source' => 0, 'url' => 'https://example.com/jobs', 'reason' => 'browser_timeout'];
-        $this->readPage($url, array_replace($input, ['reason' => 'access_denied']))
-            ->assertOk()->assertJsonPath('result.isError', true);
-        $this->readPage($url, $input)->assertOk()->assertJsonPath('result.isError', true);
-        $this->progress($url, ['source' => 0, 'status' => 'unavailable'])->assertOk();
-        $this->readPage($url, array_replace($input, ['url' => 'https://example.com/jobs/123']))
-            ->assertOk()->assertJsonPath('result.isError', true);
+        foreach (['/jobs/sign-in', '/jobs/authenticated', '/jobs/unauthorized', '/jobs/rate-limited'] as $path) {
+            $this->readPage($url, ['source' => 0, 'url' => 'https://example.com'.$path, 'reason' => 'access_denied'])
+                ->assertOk()->assertJsonPath('result.isError', true);
+        }
         Http::assertNothingSent();
+
+        $this->readPage($url, ['source' => 0, 'url' => 'https://example.com/jobs/cloudflare', 'reason' => 'access_denied'])
+            ->assertOk()
+            ->assertJsonPath('result.structuredContent.status', 'read')
+            ->assertJsonPath('result.structuredContent.content', '# Developer position');
+        Http::assertSentCount(1);
     }
 
     public function test_reader_checks_http_200_sign_in_gates_before_sending_a_url_to_jina(): void
@@ -208,7 +245,7 @@ class JobSearchDuplicateToolTest extends TestCase
         $sources = array_map(fn (int $index) => ['name' => "Board $index", 'url' => "https://board-$index.example/jobs"], range(0, 10));
         $run->update(['sources' => $sources]);
         $url = URL::temporarySignedRoute('job-search-runs.tools', now()->addMinute(), ['runId' => $run->id], absolute: false);
-        $this->mock(PublicJobPage::class)->shouldReceive('isReadable')->times(11)->andReturnTrue();
+        $this->mock(PublicJobPage::class)->shouldReceive('isReaderEligible')->times(11)->andReturnTrue();
         Http::preventStrayRequests();
         Http::fake(['https://r.jina.ai/' => fn ($request) => Http::response(['data' => [
             'httpStatus' => 200, 'finalUrl' => $request->data()['url'], 'content' => '# Developer position',
@@ -261,7 +298,7 @@ class JobSearchDuplicateToolTest extends TestCase
         $run = $this->runFor(User::factory()->create(), 'Search', 'running');
         $url = URL::temporarySignedRoute('job-search-runs.tools', now()->addMinute(), ['runId' => $run->id], absolute: false);
         $listingUrl = 'https://example.com/jobs';
-        $this->mock(PublicJobPage::class)->shouldReceive('isReadable')->twice()->andReturnTrue();
+        $this->mock(PublicJobPage::class)->shouldReceive('isReaderEligible')->twice()->andReturnTrue();
         $this->mock(JinaReaderBudget::class)->shouldReceive('reserve')->with($run->id)->twice()->andReturn(
             ['status' => 'shared_capacity', 'shared_requests_remaining' => 7, 'run_requests_last_minute' => 10, 'retry_after_seconds' => 12],
             ['status' => 'reserved', 'shared_requests_remaining' => 6, 'run_requests_last_minute' => 11],
@@ -287,7 +324,7 @@ class JobSearchDuplicateToolTest extends TestCase
     {
         $run = $this->runFor(User::factory()->create(), 'Search', 'running');
         $url = URL::temporarySignedRoute('job-search-runs.tools', now()->addMinute(), ['runId' => $run->id], absolute: false);
-        $this->mock(PublicJobPage::class)->shouldReceive('isReadable')->once()->andReturnTrue();
+        $this->mock(PublicJobPage::class)->shouldReceive('isReaderEligible')->once()->andReturnTrue();
         Http::preventStrayRequests();
         Http::fake(['https://r.jina.ai/' => Http::response(['data' => [
             'httpStatus' => 200,
@@ -322,6 +359,10 @@ class JobSearchDuplicateToolTest extends TestCase
             $this->assertStringContainsString('Keep paging after pages with only duplicates.', $process->input);
             $this->assertStringContainsString('Use the receipt\'s remaining count.', $process->input);
             $this->assertStringContainsString('Restart normal browsing at the next source.', $process->input);
+            $this->assertStringContainsString('After a browser timeout, a page without readable content, or an HTTP 403 or Cloudflare access challenge, try read_public_job_page once', $process->input);
+            $this->assertStringContainsString('Use reason access_denied after a 403 or Cloudflare challenge.', $process->input);
+            $this->assertStringContainsString('An HTTP 401 or 429, or a sign-in requirement, remains an access restriction.', $process->input);
+            $this->assertStringNotContainsString('An HTTP 401, 403, 429, Cloudflare or other access challenge, or sign-in requirement is an access restriction.', $process->input);
             $this->assertStringContainsString('20 requests per rolling minute across runs', $process->input);
             $this->assertStringContainsString('If the reader returns retry_after_seconds, continue normal browsing', $process->input);
             $url = $this->toolUrl($process);
