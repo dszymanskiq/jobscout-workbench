@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\Date;
     'job_type_id', 'title', 'employer', 'listing_url', 'url_hash',
     'evidence', 'admitted_at', 'review_status', 'application_answer_draft',
     'cover_letter_body', 'cover_letter_version', 'cover_letter_attempt',
-    'cover_letter_status', 'cover_letter_error', 'cover_letter_started_at',
+    'cover_letter_status', 'cover_letter_error', 'cover_letter_started_at', 'cover_letter_language',
 ])]
 #[Hidden(['cover_letter_body', 'cover_letter_attempt', 'application_answer_draft'])]
 class JobOffer extends Model
@@ -73,6 +73,11 @@ class JobOffer extends Model
     public function postingLanguage(): ?string
     {
         return PostingLanguage::code($this->evidence['posting_language'] ?? null);
+    }
+
+    public function coverLetterLanguage(): ?string
+    {
+        return $this->cover_letter_language ?? $this->postingLanguage();
     }
 
     public function applicationQuestions(): array

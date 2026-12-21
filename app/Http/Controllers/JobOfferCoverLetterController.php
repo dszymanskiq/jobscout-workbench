@@ -47,16 +47,20 @@ class JobOfferCoverLetterController extends Controller
             }
 
             $attempt = (string) Str::uuid();
-            $offer->update([
-                'evidence' => [
-                    ...$offer->evidence,
-                    'posting_language' => $offer->postingLanguage() ?? $request->validated('posting_language'),
-                ],
+            $changes = [
+                'cover_letter_language' => $request->validated('cover_letter_language') ?? $offer->cover_letter_language,
                 'cover_letter_attempt' => $attempt,
                 'cover_letter_status' => 'queued',
                 'cover_letter_error' => null,
                 'cover_letter_started_at' => null,
-            ]);
+            ];
+
+            $postingLanguage = $request->validated('posting_language');
+            if ($postingLanguage !== null && $offer->postingLanguage() === null) {
+                $changes['evidence'] = [...$offer->evidence, 'posting_language' => $postingLanguage];
+            }
+
+            $offer->update($changes);
             GenerateCoverLetter::dispatch($offer->id, $attempt, $agent, $settings->agent_model);
         }, attempts: 3);
 

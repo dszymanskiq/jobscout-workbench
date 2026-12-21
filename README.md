@@ -62,7 +62,7 @@ After the first draft, use **Revision instructions** next to **Redraft answers**
 
 **Settings → Writing instructions** supplies the preferences and candidate facts for cover letters. Upload a DOCX template containing `${cover_letter}` exactly once where the letter should go. The template controls the layout and fixed text. Use **Download PDF preview** to check it with sample content.
 
-Generate or regenerate a letter from the **Offers** table. JobScout drafts it in the posting’s language. If the language is missing, enter its ISO 639 code on the offer row, such as `pl` or `en`. Copy the result, download it as a PDF, or read the current draft from the offer details.
+Generate or regenerate a letter from the **Offers** table. Choose **Polish** or **English** under **Letter language**. JobScout uses the posting language as the default when it is available in the selector and remembers your choice for that offer. Copy the result, download it as a PDF, or read the current draft from the offer details.
 
 ## Configure an AI agent
 

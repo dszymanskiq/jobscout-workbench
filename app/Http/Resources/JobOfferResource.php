@@ -31,6 +31,7 @@ class JobOfferResource extends JsonResource
             'reviewStatus' => $this->review_status->value,
             'sentAt' => $this->whenLoaded('latestApplicationEvent', fn ($event) => $event->sent ? $event->created_at?->toIso8601String() : null),
             'postingLanguage' => $this->postingLanguage(),
+            'coverLetterLanguage' => $this->coverLetterLanguage(),
             'coverLetterVersion' => $this->cover_letter_version,
             'coverLetterStatus' => $this->cover_letter_status,
             'coverLetterError' => $this->cover_letter_error,
