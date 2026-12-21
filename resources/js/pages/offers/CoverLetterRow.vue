@@ -1,13 +1,21 @@
 <script setup lang="ts">
 import { Form } from '@inertiajs/vue3';
+import { ref, watch } from 'vue';
 import CoverLetterActions from './CoverLetterActions.vue';
 import { isGeneratingCoverLetter, type Offer } from './offer';
 
-defineProps<{
+const props = defineProps<{
     offer: Offer;
     hasTemplate: boolean;
     workerOnline: boolean;
+    languages: Record<string, string>;
 }>();
+
+const languageOptions = ['pl', 'en'];
+const language = ref('');
+watch(() => props.offer.coverLetterLanguage, (value) => {
+    language.value = value && languageOptions.includes(value) ? value : '';
+}, { immediate: true });
 </script>
 
 <template>
@@ -25,15 +33,21 @@ defineProps<{
             v-slot="{ processing, errors }"
         >
             <input v-if="offer.coverLetterVersion" type="hidden" name="version" :value="offer.coverLetterVersion">
-            <label v-if="!offer.postingLanguage">
-                Posting language code
-                <input name="posting_language" required maxlength="3" placeholder="e.g. pl for Polish" autocapitalize="off" spellcheck="false">
+            <label>
+                Letter language
+                <select v-model="language" name="cover_letter_language" required :disabled="processing">
+                    <option value="" disabled>Choose a language</option>
+                    <option v-for="code in languageOptions" :key="code" :value="code">{{ languages[code] }}</option>
+                </select>
             </label>
+            <p v-if="offer.postingLanguage && language !== offer.postingLanguage" class="posting-language">
+                Posting language: {{ languages[offer.postingLanguage] }}
+            </p>
             <button type="submit" class="button" :disabled="processing">
                 {{ offer.coverLetterVersion ? 'Regenerate' : offer.coverLetterStatus === 'failed' ? 'Retry generation' : 'Generate cover letter' }}
             </button>
-            <p v-if="errors.posting_language || errors.coverLetter" class="letter-error" role="alert">
-                {{ errors.posting_language ?? errors.coverLetter }}
+            <p v-if="errors.cover_letter_language || errors.posting_language || errors.coverLetter" class="letter-error" role="alert">
+                {{ errors.cover_letter_language ?? errors.posting_language ?? errors.coverLetter }}
             </p>
         </Form>
         <p v-if="offer.coverLetterError" class="letter-error" role="alert">{{ offer.coverLetterError }}</p>
@@ -53,8 +67,9 @@ defineProps<{
     font-weight: 600;
 }
 
-.letter-cell form input:not([type='hidden']) {
+.letter-cell form select {
     width: 100%;
+    max-width: 13rem;
     box-sizing: border-box;
     padding: 0.45rem;
     border: 1px solid #8a9b8e;
@@ -66,6 +81,10 @@ defineProps<{
     margin: 0;
     font-size: 0.85rem;
     white-space: normal;
+}
+
+.letter-cell .posting-language {
+    margin-bottom: 0.35rem;
 }
 
 .letter-error {

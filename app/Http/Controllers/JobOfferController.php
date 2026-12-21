@@ -10,6 +10,7 @@ use App\Models\JobApplicationEvent;
 use App\Models\JobOffer;
 use App\Models\JobType;
 use App\Services\QueueWorkerStatus;
+use App\Support\PostingLanguage;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Storage;
@@ -56,6 +57,7 @@ class JobOfferController extends Controller
             'offers' => JobOfferResource::collection($page),
             'queueWorkerOnline' => fn () => $worker->online(),
             'hasCoverLetterTemplate' => Storage::disk('local')->fileExists($user->coverLetterTemplatePath()),
+            'coverLetterLanguages' => PostingLanguage::names(),
             'filters' => [
                 'q' => $filters['q'] ?? '',
                 'job_type' => isset($filters['job_type']) ? (string) $filters['job_type'] : '',

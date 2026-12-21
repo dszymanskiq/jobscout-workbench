@@ -32,6 +32,7 @@ const props = defineProps<{
     filters: Filters & LegacyFilters;
     jobTypes: { id: number; name: string }[];
     hasCoverLetterTemplate: boolean;
+    coverLetterLanguages: Record<string, string>;
     queueWorkerOnline: boolean;
 }>();
 
@@ -162,6 +163,7 @@ const dateFormat = computed(() => new Intl.DateTimeFormat(undefined, {
                                 <td class="offer-action-cell">
                                     <CoverLetterRow
                                         :offer="offer" :has-template="hasCoverLetterTemplate" :worker-online="queueWorkerOnline"
+                                        :languages="coverLetterLanguages"
                                     />
                                 </td>
                             </tr>

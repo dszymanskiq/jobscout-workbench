@@ -20,6 +20,7 @@ export type Offer = {
     status: OfferStatus;
     sentAt?: string | null;
     postingLanguage: string | null;
+    coverLetterLanguage: string | null;
     coverLetterVersion: string | null;
     coverLetterStatus: 'queued' | 'running' | 'ready' | 'failed' | null;
     coverLetterError: string | null;

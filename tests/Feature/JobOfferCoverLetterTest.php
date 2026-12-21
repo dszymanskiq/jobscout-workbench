@@ -27,7 +27,10 @@ class JobOfferCoverLetterTest extends TestCase
     {
         Queue::fake();
         config(['search.executables.codex' => PHP_BINARY]);
-        $owner = User::factory()->create(['cover_letter_instructions' => 'Mention my confirmed work on payment APIs.']);
+        $owner = User::factory()->create([
+            'application_profile' => 'I designed and implemented the subscription billing API.',
+            'cover_letter_instructions' => 'Use natural first-person language.',
+        ]);
         $settings = $owner->searchSettings()->create(['agent' => CodingAgent::Codex, 'agent_model' => 'codex-example']);
         $this->fakeQueueWorker(CodingAgent::Codex);
         $offer = $this->offer($owner, [
@@ -47,6 +50,7 @@ class JobOfferCoverLetterTest extends TestCase
 
         $this->get($table)->assertInertia(fn (Assert $page) => $page
             ->where('offers.data.0.postingLanguage', 'pl')
+            ->where('offers.data.0.coverLetterLanguage', 'pl')
             ->where('offers.data.0.coverLetterStatus', 'queued')
             ->where('offers.data.0.coverLetterVersion', null)
         );
@@ -60,7 +64,8 @@ class JobOfferCoverLetterTest extends TestCase
             $this->assertSame('codex-example', $process->command[$modelFlag + 1]);
             $this->assertSame(8000, $input['max_characters']);
             $this->assertSame('Maintain billing integrations.', $input['duties']);
-            $this->assertSame('Mention my confirmed work on payment APIs.', $input['writing_instructions']);
+            $this->assertSame('I designed and implemented the subscription billing API.', $input['applicant_profile']);
+            $this->assertSame('Use natural first-person language.', $input['writing_instructions']);
             $this->assertContains('web_search="disabled"', $process->command);
             File::put($process->path.'/result.json', json_encode(['body' => $body]));
 
@@ -85,6 +90,45 @@ class JobOfferCoverLetterTest extends TestCase
         );
         $this->get(route('job-offers.show', $offer))->assertInertia(fn (Assert $page) => $page->where('coverLetter', $body));
         $this->assertDatabaseCount('job_application_events', 0);
+    }
+
+    public function test_a_letter_language_override_is_remembered_separately_from_the_posting(): void
+    {
+        Queue::fake();
+        $owner = User::factory()->create();
+        $owner->searchSettings()->create(['agent' => CodingAgent::Hermes]);
+        $this->fakeQueueWorker(CodingAgent::Hermes);
+        $offer = $this->offer($owner);
+        $generate = route('job-offers.cover-letter.generate', $offer);
+
+        $this->actingAs($owner)->post($generate, ['cover_letter_language' => 'zz'])
+            ->assertSessionHasErrors('cover_letter_language');
+        Queue::assertNothingPushed();
+
+        $this->post($generate, ['cover_letter_language' => 'en'])->assertRedirectToRoute('job-offers.index');
+        $this->get(route('job-offers.index'))->assertInertia(fn (Assert $page) => $page
+            ->where('offers.data.0.postingLanguage', 'pl')
+            ->where('offers.data.0.coverLetterLanguage', 'en')
+            ->where('coverLetterLanguages.en', 'English')
+        );
+
+        $runner = $this->mock(CodingAgentRunner::class, function ($mock) {
+            $mock->shouldReceive('run')->twice()
+                ->withArgs(function (CodingAgent $agent, string $prompt, float $deadline, bool $browse) {
+                    $input = json_decode(str($prompt)->afterLast("\n\n")->value(), true);
+
+                    return $agent === CodingAgent::Hermes && ! $browse && $input['language'] === 'en';
+                })->andReturn(['body' => 'Dear Hiring Team,']);
+        });
+
+        Queue::pushed(GenerateCoverLetter::class)->sole()->handle($runner);
+        $this->post($generate, ['version' => $offer->refresh()->cover_letter_version])
+            ->assertRedirectToRoute('job-offers.index');
+        Queue::pushed(GenerateCoverLetter::class)->last()->handle($runner);
+
+        $this->assertSame('ready', $offer->refresh()->cover_letter_status);
+        $this->assertSame('en', $offer->cover_letter_language);
+        $this->assertSame('pl', $offer->postingLanguage());
     }
 
     public function test_an_older_offer_requires_the_owner_to_enter_its_posting_language_once(): void
