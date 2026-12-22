@@ -16,7 +16,9 @@ const form = useForm<JobTypeForm>({
     exclusions: [...(props.jobType?.exclusions ?? [])],
     location_rules: props.jobType?.location_rules ?? '',
     allow_other_websites: props.jobType?.allow_other_websites ?? false,
-    sources: props.jobType?.sources.map(({ id, name, url, enabled }) => ({ id, name, url, enabled })) ?? [],
+    sources: props.jobType?.sources.map(({ id, name, url, search_instructions, enabled }) => ({
+        id, name, url, search_instructions: search_instructions ?? '', enabled,
+    })) ?? [],
 });
 
 function removeExclusion(index: number) {
@@ -158,6 +160,18 @@ function submit() {
                                         <input v-model="source.url" type="url" maxlength="2048" placeholder="https://example.com/careers" required :aria-invalid="Boolean(form.errors[`sources.${index}.url`])">
                                         <span v-if="form.errors[`sources.${index}.url`]" class="field-error">{{ form.errors[`sources.${index}.url`] }}</span>
                                     </label>
+                                    <div class="field source-instructions">
+                                        <label :for="`source-instructions-${index}`">Search instructions <span class="optional">(optional)</span></label>
+                                        <span :id="`source-instructions-hint-${index}`" class="field-hint">Describe filters or pagination for this source.</span>
+                                        <textarea
+                                            :id="`source-instructions-${index}`" v-model="source.search_instructions" rows="3" maxlength="2000"
+                                            :aria-invalid="Boolean(form.errors[`sources.${index}.search_instructions`])"
+                                            :aria-describedby="form.errors[`sources.${index}.search_instructions`]
+                                                ? `source-instructions-hint-${index} source-instructions-error-${index}`
+                                                : `source-instructions-hint-${index}`"
+                                        />
+                                        <span v-if="form.errors[`sources.${index}.search_instructions`]" :id="`source-instructions-error-${index}`" class="field-error">{{ form.errors[`sources.${index}.search_instructions`] }}</span>
+                                    </div>
                                 </div>
                                 <p v-if="form.errors[`sources.${index}.id`]" class="field-error">{{ form.errors[`sources.${index}.id`] }}</p>
                                 <div class="source-actions">
@@ -166,7 +180,7 @@ function submit() {
                                 </div>
                             </fieldset>
 
-                            <button type="button" class="button add-source" @click="form.sources.push({ id: null, name: '', url: '', enabled: true })">Add source</button>
+                            <button type="button" class="button add-source" @click="form.sources.push({ id: null, name: '', url: '', search_instructions: '', enabled: true })">Add source</button>
                         </fieldset>
                     </div>
                 </details>

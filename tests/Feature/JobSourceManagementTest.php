@@ -35,6 +35,7 @@ class JobSourceManagementTest extends TestCase
             'name' => 'Source A',
             'url' => 'https://a.example.test/jobs',
             'search_url' => 'https://a.example.test/search?remote=1',
+            'search_instructions' => "Keep the remote filter.\nUse pn=2 for the next page.",
             'enabled' => true,
             'job_type_id' => $first->id,
         ])->assertRedirectToRoute('job-sources.index');
@@ -55,6 +56,7 @@ class JobSourceManagementTest extends TestCase
         $this->get(route('job-sources.edit', $source))->assertInertia(fn (Assert $page) => $page
             ->component('job-sources/Form')
             ->where('jobSource.enabled', true)
+            ->where('jobSource.search_instructions', "Keep the remote filter.\nUse pn=2 for the next page.")
             ->where('jobSource.search_url', 'https://a.example.test/search?remote=1'));
 
         $this->get(route('job-types.edit', $first))->assertInertia(fn (Assert $page) => $page
@@ -75,6 +77,7 @@ class JobSourceManagementTest extends TestCase
             'name' => 'Updated Source A',
             'url' => 'https://a.example.test/careers',
             'search_url' => '',
+            'search_instructions' => '',
             'enabled' => false,
         ])->assertRedirectToRoute('job-sources.index');
 
@@ -84,6 +87,7 @@ class JobSourceManagementTest extends TestCase
             'name' => 'Updated Source A',
             'url' => 'https://a.example.test/careers',
             'search_url' => null,
+            'search_instructions' => null,
             'enabled' => false,
         ]);
         $this->get(route('job-types.edit', $first))->assertInertia(fn (Assert $page) => $page
@@ -117,7 +121,8 @@ class JobSourceManagementTest extends TestCase
             'name' => '',
             'url' => 'ftp://example.test/jobs',
             'search_url' => 'file:///jobs',
-        ])->assertSessionHasErrors(['name', 'url', 'search_url', 'enabled']);
+            'search_instructions' => str_repeat('a', 2001),
+        ])->assertSessionHasErrors(['name', 'url', 'search_url', 'search_instructions', 'enabled']);
 
         $this->assertDatabaseCount('job_sources', 0);
     }

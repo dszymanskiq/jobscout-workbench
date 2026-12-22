@@ -19,13 +19,14 @@ class SaveJobTypeRequest extends FormRequest
             'location_rules' => ['nullable', 'string', 'max:10000'],
             'allow_other_websites' => ['sometimes', 'boolean'],
             'sources' => ['sometimes', 'array', 'list'],
-            'sources.*' => ['array:id,name,url,enabled'],
+            'sources.*' => ['array:id,name,url,search_instructions,enabled'],
             'sources.*.id' => [
                 'nullable', 'integer', 'distinct', Rule::prohibitedIf($jobType === null),
                 Rule::exists('job_sources', 'id')->where('job_type_id', $jobType?->getKey()),
             ],
             'sources.*.name' => ['required', 'string', 'max:255'],
             'sources.*.url' => ['required', 'url:http,https', 'max:2048', 'distinct'],
+            'sources.*.search_instructions' => ['nullable', 'string', 'max:2000'],
             'sources.*.enabled' => ['required', 'boolean'],
         ];
     }
@@ -37,6 +38,7 @@ class SaveJobTypeRequest extends FormRequest
             'exclusions.*' => 'exclusion rule',
             'sources.*.name' => 'source name',
             'sources.*.url' => 'source URL',
+            'sources.*.search_instructions' => 'source search instructions',
         ];
     }
 }

@@ -11,6 +11,7 @@ const form = useForm({
     name: props.jobSource?.name ?? '',
     url: props.jobSource?.url ?? '',
     search_url: props.jobSource?.search_url ?? '',
+    search_instructions: props.jobSource?.search_instructions ?? '',
     enabled: props.jobSource?.enabled ?? true,
 });
 
@@ -62,6 +63,17 @@ function submit() {
                         :aria-describedby="form.errors.search_url ? 'source-search-url-hint source-search-url-error' : 'source-search-url-hint'"
                     >
                     <span v-if="form.errors.search_url" id="source-search-url-error" class="field-error">{{ form.errors.search_url }}</span>
+                </div>
+                <div class="field">
+                    <label for="source-instructions">Search instructions <span class="hint">(optional)</span></label>
+                    <span id="source-instructions-hint" class="hint">Tell the search agent how to find listings on this site, including filters or pagination.</span>
+                    <textarea
+                        id="source-instructions" v-model="form.search_instructions" rows="3" maxlength="2000"
+                        placeholder="Use the pn query parameter to move through results and keep the active filters."
+                        :aria-invalid="Boolean(form.errors.search_instructions)"
+                        :aria-describedby="form.errors.search_instructions ? 'source-instructions-hint source-instructions-error' : 'source-instructions-hint'"
+                    />
+                    <span v-if="form.errors.search_instructions" id="source-instructions-error" class="field-error">{{ form.errors.search_instructions }}</span>
                 </div>
                 <div class="field">
                     <label class="checkbox">

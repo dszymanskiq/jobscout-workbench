@@ -35,6 +35,10 @@ class JobSearchAgentTest extends TestCase
                 'name' => 'Job board',
                 'url' => 'https://board.example/jobs',
                 'search_url' => 'https://board.example/jobs?category=php',
+                'search_instructions' => 'Keep the PHP filter and increment pn.',
+            ], [
+                'name' => 'Another board',
+                'url' => 'https://second.example/jobs',
             ]],
         ]);
         $report = [
@@ -56,6 +60,9 @@ class JobSearchAgentTest extends TestCase
             $this->assertStringContainsString('leave all fields blank', $prompt);
             $this->assertStringContainsString('contract type, and expected salary', $prompt);
             $this->assertSame('https://board.example/jobs?category=php', $instructions['sources'][0]['starting_url']);
+            $this->assertSame('Keep the PHP filter and increment pn.', $instructions['sources'][0]['search_instructions']);
+            $this->assertNull($instructions['sources'][1]['search_instructions']);
+            $this->assertStringContainsString('current source\'s configuration to that source only', $prompt);
             $this->assertStringContainsString('Search public listings for job_type.name', $prompt);
             $this->assertStringNotContainsString('check_job_duplicates', $prompt);
             $this->assertSame($run->profile, $instructions['job_type']);

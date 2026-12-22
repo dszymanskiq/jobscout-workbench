@@ -12,6 +12,7 @@ class SaveJobSourceRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             'url' => ['required', 'url:http,https', 'max:2048'],
             'search_url' => ['nullable', 'url:http,https', 'max:2048'],
+            'search_instructions' => ['nullable', 'string', 'max:2000'],
             'enabled' => ['required', 'boolean'],
         ];
     }
