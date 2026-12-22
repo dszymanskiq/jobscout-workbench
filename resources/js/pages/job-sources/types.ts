@@ -3,5 +3,6 @@ export type JobSource = {
     name: string;
     url: string;
     search_url?: string | null;
+    search_instructions?: string | null;
     enabled: boolean;
 };

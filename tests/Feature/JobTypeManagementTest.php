@@ -74,7 +74,13 @@ class JobTypeManagementTest extends TestCase
             ],
             'location_rules' => 'Remote from Poland',
             'sources' => [
-                ['id' => null, 'name' => 'First board', 'url' => 'https://example.test/jobs', 'enabled' => true],
+                [
+                    'id' => null,
+                    'name' => 'First board',
+                    'url' => 'https://example.test/jobs',
+                    'search_instructions' => 'Use the Python filter.',
+                    'enabled' => true,
+                ],
                 ['id' => null, 'name' => 'Second board', 'url' => 'https://another.test/jobs', 'enabled' => false],
             ],
         ])->assertRedirectToRoute('job-types.index');
@@ -96,6 +102,7 @@ class JobTypeManagementTest extends TestCase
             ->missing('jobType.lastSearch')
             ->has('jobType.sources', 2)
             ->where('jobType.sources.0.enabled', true)
+            ->where('jobType.sources.0.search_instructions', 'Use the Python filter.')
             ->missing('jobType.sources.0.job_type_id'));
 
         $this->put(route('job-types.update', $type), [
@@ -114,6 +121,7 @@ class JobTypeManagementTest extends TestCase
         $this->assertSame(['Requires more than 3 on-site days per week.'], $type->exclusions);
         $this->assertSame($first->id, $type->sources()->sole()->id);
         $this->assertSame('Renamed board', $first->refresh()->name);
+        $this->assertSame('Use the Python filter.', $first->search_instructions);
         $this->assertFalse($first->enabled);
 
         $this->put(route('job-types.update', $type), [

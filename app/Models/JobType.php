@@ -45,7 +45,7 @@ class JobType extends Model
             ->where(fn ($query) => $query->global()->orWhere('job_type_id', $this->id))
             ->orderByRaw('job_type_id IS NOT NULL')
             ->orderBy('id')
-            ->get(['id', 'name', 'url', 'search_url'])
+            ->get(['id', 'name', 'url', 'search_url', 'search_instructions'])
             ->unique(fn (JobSource $source) => $source->search_url ?? $source->url)
             ->sortBy(fn (JobSource $source) => $deferred->get($source->id) === ($source->search_url ?? $source->url))
             ->values();

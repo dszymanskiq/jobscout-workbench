@@ -2,6 +2,7 @@ export type JobSource = {
     id: number | null;
     name: string;
     url: string;
+    search_instructions: string | null;
     enabled: boolean;
 };
 
